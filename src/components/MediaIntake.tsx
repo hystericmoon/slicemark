@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertCircle, Film, History, Upload } from 'lucide-react';
+import { AlertCircle, History, Upload } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface MediaIntakeProps {
@@ -48,100 +48,48 @@ export const MediaIntake: React.FC<MediaIntakeProps> = ({
   };
 
   return (
-    <div className="flex-1 flex items-center justify-center p-4 sm:p-8 bg-body overflow-auto">
-      <div className="w-full max-w-2xl my-auto">
-        <div className="mb-5 sm:mb-7">
-          <p className="text-[12px] font-medium uppercase tracking-wider text-secondary mb-2">
-            Haho Studio · Slicemark
-          </p>
-          <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-tight text-primary leading-tight text-balance">
-            Auto-trim and slice video into exact intervals
-          </h1>
-          <p className="mt-2 text-[13px] sm:text-[14px] text-secondary leading-relaxed max-w-xl">
-            Drop a video to batch-split into 15s, 30s, 45s, or 60s clips, lock a target-length trim window, crop for social formats, and export lossless MP4 or ZIP locally in your browser.
-          </p>
-        </div>
-
-        <div
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-          className={`rounded-lg bg-surface border transition-colors duration-150 p-6 sm:p-10 text-center ${
-            isDragging
-              ? 'border-info bg-info-muted/20'
-              : 'border-border-strong'
-          }`}
-        >
-          <div className="w-12 h-12 mx-auto rounded-md bg-neutral flex items-center justify-center text-primary mb-4">
-            <Film className="w-5 h-5" strokeWidth={1.8} />
-          </div>
-
-          <h2 className="text-[16px] font-semibold text-primary">
-            Drop or pick a video file
-          </h2>
-          <p className="mt-1 text-[13px] text-secondary">
-            MP4, WebM, or MOV · Processed 100% locally via FFmpeg.wasm
-          </p>
-
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <label className="h-10 px-5 rounded-md bg-accent-bg text-on-accent text-[13px] font-medium inline-flex items-center gap-2 hover:opacity-90 transition-opacity duration-150 cursor-pointer whitespace-nowrap shrink-0 focus-within:outline-2 focus-within:outline-info focus-within:outline-offset-2">
-              <Upload className="w-4 h-4" />
-              <span>Choose Video File</span>
-              <input
-                type="file"
-                accept="video/*"
-                onChange={handleFileInput}
-                className="sr-only"
-              />
-            </label>
-
-            <PWAInstallButton />
-
-            {historyCount > 0 && onOpenHistory && (
-              <button
-                type="button"
-                onClick={onOpenHistory}
-                className="h-10 px-4 rounded-md bg-neutral border border-border-strong text-primary text-[13px] font-medium inline-flex items-center gap-2 hover:bg-overlay-hover transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <History className="w-4 h-4 text-secondary" />
-                <span>History ({historyCount})</span>
-              </button>
-            )}
-          </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="mt-5 max-w-md mx-auto rounded-md bg-error-muted/50 border border-error px-3.5 py-2.5 text-[13px] text-error flex items-center gap-2 text-left"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
+    <div
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="drop flex-1 min-h-0 overflow-auto px-5 lg:px-14 pb-6 grid lg:grid-cols-[1.15fr_1fr] items-center gap-8 text-[color:var(--on-ground)]"
+      data-drag={isDragging}
+    >
+      <div className="order-2 lg:order-1 max-w-[640px]">
+        <h1 className="font-black tracking-[-0.035em] leading-[.95] text-[clamp(40px,5vw,72px)] text-balance">
+          {isDragging ? 'Let go!' : 'Drop a video. Get clips.'}
+        </h1>
+        <p className="mt-5 text-[17px] lg:text-[18px] font-semibold leading-snug max-w-[30em]">
+          Slicemark cuts it into even pieces, right here in your browser. Nothing gets uploaded.
+        </p>
+        <div className="mt-8 flex flex-wrap items-center gap-2">
+          <label className="h-12 px-5 rounded-full bg-[var(--on-ground)] text-[color:var(--ground)] text-[16px] font-extrabold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap hover:scale-[1.03] transition-transform focus-within:outline-3 focus-within:outline-[var(--on-ground)] focus-within:outline-offset-4">
+            <Upload className="w-5 h-5" strokeWidth={2.5} />
+            <span>Pick a video</span>
+            <input type="file" accept="video/*" onChange={handleFileInput} className="sr-only" />
+          </label>
+          {historyCount > 0 && onOpenHistory && (
+            <button type="button" onClick={onOpenHistory} className="gbtn !min-h-[48px]">
+              <History className="w-5 h-5" />
+              <span>History ({historyCount})</span>
+            </button>
           )}
+          <PWAInstallButton />
         </div>
-
-        {/* Clean unboxed workflow metadata row */}
-        <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-6 pt-6 border-t border-border text-left">
-          <div>
-            <p className="text-[13px] font-medium text-primary">Interval Auto-Trim</p>
-            <p className="mt-0.5 text-[12px] text-secondary leading-relaxed">
-              Batch-split at 15s, 30s, 45s, 60s, or custom lengths, or slide a locked trim window.
-            </p>
+        <p className="mt-5 text-[15px] font-semibold">MP4, WebM or MOV</p>
+        {error && (
+          <div role="alert" className="mt-5 max-w-md rounded-[20px] bg-white text-[#a8121c] px-5 py-4 text-[16px] font-bold flex items-center gap-3">
+            <AlertCircle className="w-6 h-6 shrink-0" />
+            <span>{error}</span>
           </div>
-          <div>
-            <p className="text-[13px] font-medium text-primary">Filmstrip & Waveform</p>
-            <p className="mt-0.5 text-[12px] text-secondary leading-relaxed">
-              Frame-step scrubbing, visual audio peaks, aspect crop overlays, and audio fades.
-            </p>
-          </div>
-          <div>
-            <p className="text-[13px] font-medium text-primary">Lossless MP4 & ZIP</p>
-            <p className="mt-0.5 text-[12px] text-secondary leading-relaxed">
-              Instant FFmpeg.wasm stream copy when cutting, or automatic H.264 re-encode for filters.
-            </p>
-          </div>
-        </div>
+        )}
       </div>
+
+      <svg viewBox="-6 -14 112 128" className="mark order-1 lg:order-2 w-[190px] lg:w-full max-w-[400px] lg:justify-self-end" aria-hidden="true">
+        <path className="whole" d="M24 0H76C87.91 0 97.8 8.68 99.68 20.06L38 32L100 50V76C100 89.26 89.26 100 76 100H24C12.09 100 2.2 91.32 0.32 79.94L62 68L0 50V24C0 10.74 10.74 0 24 0Z" fill="currentColor" />
+        <path className="top" d="M24 0H76C87.91 0 97.8 8.68 99.68 20.06L38 32L61.1 38.7 61 48 19.5 55.7 0 50V24C0 10.74 10.74 0 24 0Z" fill="currentColor" />
+        <path className="bot" d="M61.1 38.7 100 50V76C100 89.26 89.26 100 76 100H24C12.09 100 2.2 91.32 0.32 79.94L62 68L19.5 55.7 61 48Z" fill="currentColor" />
+      </svg>
     </div>
   );
 };

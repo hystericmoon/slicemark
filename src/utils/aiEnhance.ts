@@ -427,9 +427,9 @@ function runLocalSmartEnhance(
     voiceEnhance = goal === 'podcast' || goal === 'clean-studio' || goal === 'social-punch' || audioStats.quietRatio > 0.18;
   }
 
-  let visualStyleName = 'Balanced Auto Master';
+  let visualStyleName = 'Balanced';
   if (goal === 'cinematic') {
-    visualStyleName = 'Filmic Shadow Grade';
+    visualStyleName = 'Movie look';
     brightness = clampNum(brightness - 0.02, -0.18, 0.16, 0);
     contrast = clampNum(contrast + 0.1, 0.95, 1.34, 1.15);
     saturation = clampNum(saturation + 0.04, 0.85, 1.3, 1.06);
@@ -439,7 +439,7 @@ function runLocalSmartEnhance(
     fadeIn = audioStats.hasAudio ? 0.3 : 0;
     fadeOut = audioStats.hasAudio ? 0.4 : 0;
   } else if (goal === 'social-punch') {
-    visualStyleName = 'High-Retention Crisp';
+    visualStyleName = 'Bright and punchy';
     brightness = clampNum(brightness + 0.03, -0.14, 0.18, 0.04);
     contrast = clampNum(contrast + 0.1, 0.95, 1.35, 1.16);
     saturation = clampNum(saturation + 0.14, 0.92, 1.42, 1.2);
@@ -450,7 +450,7 @@ function runLocalSmartEnhance(
       volume = Math.max(volume, 1.15);
     }
   } else if (goal === 'clean-studio') {
-    visualStyleName = 'Neutral Studio Clarity';
+    visualStyleName = 'Clean and clear';
     brightness = clampNum(brightness + 0.04, -0.1, 0.2, 0.05);
     contrast = clampNum(contrast + 0.04, 0.92, 1.25, 1.08);
     saturation = clampNum(saturation, 0.9, 1.18, 1.03);
@@ -460,7 +460,7 @@ function runLocalSmartEnhance(
       voiceEnhance = true;
     }
   } else if (goal === 'podcast') {
-    visualStyleName = 'Vocal Broadcast Polish';
+    visualStyleName = 'Clear voice';
     brightness = clampNum(brightness + 0.03, -0.12, 0.18, 0.04);
     contrast = clampNum(contrast + 0.03, 0.92, 1.22, 1.06);
     saturation = clampNum(saturation, 0.92, 1.18, 1.04);
@@ -511,9 +511,9 @@ function runLocalSmartEnhance(
   ];
 
   return {
-    engineLabel: 'Local Engine',
+    engineLabel: 'Done on your device',
     visualStyleName,
-    summary: `Calibrated locally from ${framesSummaryLabel(visual)} and ${audioStats.hasAudio ? 'waveform telemetry' : 'visual contrast'} for ${goal.replace('-', ' ')}.`,
+    summary: `Picture${audioStats.hasAudio ? ' and sound' : ''} adjusted to suit this video. Nothing was uploaded.`,
     notes,
     color: {
       brightness: roundTo(brightness, 2),

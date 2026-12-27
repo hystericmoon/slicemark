@@ -39,7 +39,7 @@ export async function getFFmpegInstance(
 
   loadPromise = (async () => {
     const ff = new FFmpeg();
-    onStatus?.('Loading FFmpeg WebAssembly engine...');
+    onStatus?.('Getting ready');
 
     try {
       const coreURL = await toBlobURL(coreAssetUrl, 'text/javascript');
@@ -770,7 +770,7 @@ export async function runFFmpegExport(options: ExportOptions): Promise<ExportPro
 
   onProgress({
     status: 'loading-engine',
-    message: 'Initializing FFmpeg.wasm engine...',
+    message: 'Getting ready',
     currentClipIndex: 0,
     totalClips: totalJobs,
     clipPercent: 0,

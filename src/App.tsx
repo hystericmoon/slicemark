@@ -4,16 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Crop,
-  Layers,
-  Scissors,
-  SlidersHorizontal,
-  Sparkles,
-  Type,
-  Volume2,
-  X,
-} from 'lucide-react';
+import { Download, Plus, Scissors, Sparkles, X } from 'lucide-react';
 import { ChaptersModal } from './components/ChaptersModal';
 import { ClipQueue } from './components/ClipQueue';
 import { ExportModal } from './components/ExportModal';
@@ -22,6 +13,8 @@ import { LandingShowcase } from './components/LandingShowcase';
 import { LeftInspector } from './components/LeftInspector';
 import { MediaIntake } from './components/MediaIntake';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { Wizard, STEPS, type Step } from './components/Wizard';
+import { OptionsModal } from './components/OptionsModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { Timeline } from './components/Timeline';
 import { TopBar } from './components/TopBar';
@@ -280,7 +273,10 @@ export default function App() {
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('trim');
-  const [mobileSheet, setMobileSheet] = useState<InspectorTab | 'queue' | null>(null);
+  const step: Step =
+    inspectorTab === 'enhance' ? 'framing' : inspectorTab === 'audio' ? 'overlay' : inspectorTab;
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [mobileSheet, setMobileSheet] = useState<Step | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [chaptersOpen, setChaptersOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -702,7 +698,7 @@ export default function App() {
       const base = sanitizeFilename(source.name.replace(/\.[^/.]+$/, ''));
       const stamp = formatRulerTime(currentTime).replace(/:/g, '-');
       triggerBrowserDownload(url, `${base}_frame_${stamp}.png`);
-      showNotice(`Saved ${outRes.width}×${outRes.height} PNG frame snapshot`);
+      showNotice('Picture saved');
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     }, 'image/png');
   }, [source, transform, exportSettings.resolution, currentTime, showNotice]);
@@ -738,11 +734,14 @@ export default function App() {
   );
 
   const handleModeChange = useCallback(
-    (nextMode: AutoTrimMode) => {
+    (nextMode: AutoTrimMode, splitPatch?: Partial<SmartSplitSettings>) => {
       if (!source || nextMode === mode) return;
 
       if (nextMode === 'batch-split') {
-        rebuildBatchSegments(smartSplit, remainderPolicy);
+        // One step, so the new clips use the new split method and undo takes one press.
+        const nextSmart = { ...smartSplit, ...splitPatch };
+        if (splitPatch) setSmartSplit(nextSmart);
+        rebuildBatchSegments(nextSmart, remainderPolicy);
       } else if (nextMode === 'fixed-window') {
         const winSeg = generateFixedWindowSegment(
           source.duration,
@@ -897,8 +896,8 @@ export default function App() {
     });
     showNotice(
       activeSegs.length > 1
-        ? `Jump-cut ready: ${activeSegs.length} active segments kept`
-        : 'No silence gaps found at current threshold'
+        ? `Silences gone. ${activeSegs.length} ${activeSegs.length === 1 ? 'clip' : 'clips'} left.`
+        : 'No silences found. Try a higher quiet level.'
     );
   }, [source, isAnalyzing, audioPeaks, smartSplit, remainderPolicy, commitSnapshot, showNotice]);
 
@@ -923,8 +922,8 @@ export default function App() {
         });
         showNotice(
           cuts.length > 0
-            ? `Detected ${cuts.length} scene ${cuts.length === 1 ? 'cut' : 'cuts'} (${sceneSegs.length} clips)`
-            : 'No distinct scene cuts detected'
+            ? `Cut at ${cuts.length} scene ${cuts.length === 1 ? 'change' : 'changes'}`
+            : 'No scene changes found'
         );
       }
     } finally {
@@ -1214,11 +1213,13 @@ export default function App() {
         ...prev,
         fileName: file.name,
         cues,
+        // The preview shows captions, so the saved video must too.
+        burnIn: cues.length > 0,
       }));
       showNotice(
         cues.length > 0
-          ? `Loaded ${cues.length} subtitle ${cues.length === 1 ? 'cue' : 'cues'}`
-          : 'No valid SRT/VTT cues found in file'
+          ? 'Captions added'
+          : 'No captions found in that file'
       );
     },
     [showNotice]
@@ -1313,7 +1314,7 @@ export default function App() {
         fadeIn: plan.audio.fadeIn,
         fadeOut: plan.audio.fadeOut,
       }));
-      showNotice(`Applied "${plan.visualStyleName}" auto-tune`);
+      showNotice(`Tuned: ${plan.visualStyleName}`);
     },
     [showNotice]
   );
@@ -1373,7 +1374,7 @@ export default function App() {
         fitMode: plan.framing.recommendedFitMode,
         crop: nextCrop,
       }));
-      showNotice(`Applied ${preset} (${plan.framing.recommendedFitMode}) framing`);
+      showNotice(`Shape set to ${preset}`);
     },
     [source, transform.rotation, showNotice]
   );
@@ -1387,7 +1388,7 @@ export default function App() {
       };
       setSmartSplit(nextSmart);
       rebuildBatchSegments(nextSmart, remainderPolicy);
-      showNotice(`Split into ${plan.pacing.recommendedIntervalSeconds}s clips`);
+      showNotice(`Cut into ${plan.pacing.recommendedIntervalSeconds}s clips`);
     },
     [smartSplit, remainderPolicy, rebuildBatchSegments, showNotice]
   );
@@ -1411,7 +1412,7 @@ export default function App() {
         activeSegmentId: nextSegs[0]?.id ?? null,
       });
       if (nextSegs[0]) handleSeek(nextSegs[0].startTime);
-      showNotice(`Loaded ${nextSegs.length} AI highlight ${nextSegs.length === 1 ? 'clip' : 'clips'}`);
+      showNotice(`${nextSegs.length} best ${nextSegs.length === 1 ? 'bit' : 'bits'} added`);
     },
     [source, smartSplit.intervalSeconds, remainderPolicy, commitSnapshot, handleSeek, showNotice]
   );
@@ -1429,7 +1430,7 @@ export default function App() {
       fadeIn: 0,
       fadeOut: 0,
     }));
-    showNotice('Reset visual and audio auto-tune');
+    showNotice('Tuning reset');
   }, [showNotice]);
 
   const handleApplyHistoryEntry = useCallback(
@@ -1451,7 +1452,7 @@ export default function App() {
       if (entry.plan) {
         setEnhancePlan(entry.plan);
       }
-      showNotice(`Applied look "${entry.label}" from history`);
+      showNotice(`Brought back ${entry.label}`);
     },
     [source, showNotice]
   );
@@ -1707,7 +1708,6 @@ export default function App() {
     mode,
     manualCutMode: mode === 'manual' ? manualCutMode : ('keep-segments' as ManualCutMode),
     exportSettings,
-    hasSubtitles: subtitles.cues.length > 0 && subtitles.includeSlicedSrt,
     mustReencode,
     isExporting,
     onSelectSegment: (id: string) => {
@@ -1732,8 +1732,13 @@ export default function App() {
     onDeleteSegment: handleDeleteSegment,
     onReorderSegments: handleReorderSegments,
     onAddManualClip: handleAddManualClip,
-    onExportSettingsChange: (next: Partial<ExportSettings>) =>
-      setExportSettings((prev) => ({ ...prev, ...next })),
+    sourceBase: (source?.name ?? '').replace(/\.[^/.]+$/, '').slice(0, 26),
+    onDeliveryChange: (deliveryMode: ExportSettings['deliveryMode']) =>
+      setExportSettings((prev) => ({ ...prev, deliveryMode })),
+    onOpenOptions: () => {
+      setMobileSheet(null);
+      setOptionsOpen(true);
+    },
     onExportSingleClip: (seg: ClipSegment) => {
       setMobileSheet(null);
       void startExport([{ ...seg, selected: true }], true);
@@ -1744,22 +1749,19 @@ export default function App() {
     },
   };
 
-  const mobileSheetTitle =
-    mobileSheet === 'trim'
-      ? 'Trim & Auto-Split'
-      : mobileSheet === 'enhance'
-        ? 'Smart Auto-Tune'
-        : mobileSheet === 'framing'
-          ? 'Frame & Color'
-          : mobileSheet === 'overlay'
-            ? 'Text & Subtitles'
-            : mobileSheet === 'audio'
-              ? 'Audio & Speed'
-              : mobileSheet === 'export'
-                ? 'Export Settings'
-                : mobileSheet === 'queue'
-                  ? `Clip Queue (${selectedCount}/${segments.length})`
-                  : '';
+  const goToStep = (next: Step) => {
+    setInspectorTab(next);
+    setMobileSheet((open) => (open ? next : null));
+  };
+
+  const stepBody =
+    step === 'export' ? (
+      <ClipQueue {...clipQueueProps} className="flex-1 min-h-0 flex flex-col" />
+    ) : (
+      inspectorProps && (
+        <LeftInspector {...inspectorProps} activeTab={step} hideTabBar className="flex-1 min-h-0 flex flex-col" />
+      )
+    );
 
   if (activeView === 'pages') {
     return (
@@ -1772,7 +1774,7 @@ export default function App() {
   }
 
   return (
-    <div className="h-[100dvh] w-screen overflow-hidden flex flex-col bg-body text-primary">
+    <div className="studio h-[100dvh] w-screen overflow-hidden flex flex-col">
       <input
         ref={fileInputRef}
         type="file"
@@ -1792,18 +1794,8 @@ export default function App() {
         onOpenHistory={() => setHistoryOpen(true)}
         historyCount={localHistory.length}
         onOpenShortcuts={() => setShortcutsOpen(true)}
-        onExportClick={() => startExport(segments)}
         onOpenShowcase={() => navigateView('pages')}
         hasMedia={Boolean(source)}
-        selectedClipCount={selectedCount}
-        exportFormat={exportSettings.format}
-        isMergeDelivery={
-          exportSettings.deliveryMode === 'merge' &&
-          selectedCount > 1 &&
-          exportSettings.format === 'mp4' &&
-          !(mode === 'manual' && manualCutMode === 'remove-middle')
-        }
-        isExporting={isExporting}
       />
 
       {!source ? (
@@ -1814,16 +1806,17 @@ export default function App() {
           onOpenHistory={() => setHistoryOpen(true)}
         />
       ) : (
-        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-          {/* Desktop Left Inspector */}
-          {inspectorProps && (
-            <LeftInspector
-              {...inspectorProps}
-              className="hidden lg:flex w-[308px] shrink-0 bg-surface border-r border-border flex-col min-h-0"
-            />
-          )}
+        <div className="flex-1 min-h-0 flex flex-col gap-1.5 px-1.5 lg:px-2.5 lg:pb-2.5 overflow-hidden">
+          <div className="flex-1 min-h-0 flex gap-1.5">
+            <Wizard
+              step={step}
+              onStep={goToStep}
+              className="panel hidden lg:flex w-[320px] shrink-0 flex-col min-h-0"
+            >
+              {stepBody}
+            </Wizard>
 
-          <main className="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden">
+            <main className="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden">
             <VideoPreview
               source={source}
               videoRef={videoRef}
@@ -1839,25 +1832,13 @@ export default function App() {
                 setTransform((prev) => ({ ...prev, crop }))
               }
               audio={audio}
-              onToggleMute={() => setAudio((a) => ({ ...a, muted: !a.muted }))}
               playback={playback}
-              onToggleLoop={() =>
-                setPlayback((p) => ({ ...p, loopActiveClip: !p.loopActiveClip }))
-              }
               onTogglePlay={handleTogglePlay}
-              onStepFrame={handleStepFrame}
-              onJumpSeconds={handleJumpSeconds}
-              onSplitAtPlayhead={handleSplitAtPlayhead}
-              onMarkIn={handleMarkIn}
-              onMarkOut={handleMarkOut}
-              onSnapshotFrame={handleSnapshotFrame}
-              canUndo={historyIndex > 0}
-              canRedo={historyIndex < history.length - 1}
-              onUndo={handleUndo}
-              onRedo={handleRedo}
               onTimeUpdate={setCurrentTime}
               onPlayingChange={setIsPlaying}
             />
+            </main>
+          </div>
 
             <Timeline
               source={source}
@@ -1873,6 +1854,10 @@ export default function App() {
               currentTime={currentTime}
               audio={audio}
               onSeek={handleSeek}
+              canUndo={historyIndex > 0}
+              canRedo={historyIndex < history.length - 1}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
               onSelectSegment={(id) => {
                 setActiveSegmentId(id);
                 const found = segments.find((s) => s.id === id);
@@ -1880,29 +1865,37 @@ export default function App() {
               }}
               onSegmentDragChange={handleSegmentDragChange}
               onSegmentDragEnd={handleSegmentDragEnd}
+              onToggleMute={() => setAudio((a) => ({ ...a, muted: !a.muted }))}
+              onToggleLoop={() =>
+                setPlayback((p) => ({ ...p, loopActiveClip: !p.loopActiveClip }))
+              }
+              onStepFrame={handleStepFrame}
+              onJumpSeconds={handleJumpSeconds}
+              onSplitAtPlayhead={handleSplitAtPlayhead}
+              onMarkIn={handleMarkIn}
+              onMarkOut={handleMarkOut}
+              onSnapshotFrame={handleSnapshotFrame}
+              onTogglePlay={handleTogglePlay}
+              isPlaying={isPlaying}
+              loopActiveClip={playback.loopActiveClip}
+              sourceBase={clipQueueProps.sourceBase}
+              isExporting={isExporting}
+              onToggleClipSelected={clipQueueProps.onToggleClipSelected}
+              onDeleteSegment={handleDeleteSegment}
+              onExportSingleClip={clipQueueProps.onExportSingleClip}
             />
-          </main>
-
-          {/* Desktop Right Clip Queue */}
-          <ClipQueue
-            {...clipQueueProps}
-            className="hidden lg:flex w-[310px] shrink-0 bg-surface border-l border-border flex-col min-h-0"
-          />
 
           {/* Mobile / Android Bottom Tool Dock */}
           <nav
             aria-label="Mobile editor tools"
-            className="lg:hidden shrink-0 bg-surface border-t border-border px-0.5 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] grid grid-cols-7 gap-0.5 select-none"
+            className="lg:hidden shrink-0 -mx-1.5 pb-[env(safe-area-inset-bottom)] grid grid-cols-4 select-none"
           >
             {(
               [
-                { id: 'trim', label: 'Trim', icon: Scissors },
-                { id: 'enhance', label: 'Tune', icon: Sparkles },
-                { id: 'framing', label: 'Frame', icon: Crop },
-                { id: 'overlay', label: 'Text', icon: Type },
-                { id: 'audio', label: 'Audio', icon: Volume2 },
-                { id: 'export', label: 'Export', icon: SlidersHorizontal },
-                { id: 'queue', label: `Clips (${segments.length})`, icon: Layers },
+                { id: 'trim', label: 'Cut', icon: Scissors },
+                { id: 'framing', label: 'Look', icon: Sparkles },
+                { id: 'overlay', label: 'Extras', icon: Plus },
+                { id: 'export', label: 'Save', icon: Download },
               ] as const
             ).map(({ id, label, icon: Icon }) => {
               const isOpen = mobileSheet === id;
@@ -1911,19 +1904,14 @@ export default function App() {
                   key={id}
                   type="button"
                   onClick={() => {
-                    if (id !== 'queue') {
-                      setInspectorTab(id);
-                    }
+                    setInspectorTab(id);
                     setMobileSheet((curr) => (curr === id ? null : id));
                   }}
-                  className={`h-12 rounded-md flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    isOpen
-                      ? 'bg-neutral text-primary'
-                      : 'text-secondary hover:text-primary active:bg-overlay-hover'
-                  }`}
+                  aria-pressed={isOpen}
+                  className="h-14 rounded-lg flex flex-col items-center justify-center gap-1 text-[12px] font-bold cursor-pointer whitespace-nowrap text-[color:var(--on-ground)] aria-pressed:bg-[var(--ground-chip)]"
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="leading-none truncate max-w-full px-0.5">{label}</span>
+                  <Icon className="w-5 h-5 shrink-0" />
+                  <span className="leading-none truncate max-w-full">{label}</span>
                 </button>
               );
             })}
@@ -1934,40 +1922,31 @@ export default function App() {
             <div
               role="dialog"
               aria-modal="true"
-              aria-label={mobileSheetTitle}
+              aria-label={STEPS.find((x) => x.id === mobileSheet)?.title}
               onClick={() => setMobileSheet(null)}
               className="lg:hidden fixed inset-0 z-40 bg-overlay/70 flex flex-col justify-end"
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-h-[64dvh] rounded-t-xl bg-surface border-t border-border-strong shadow-lg flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
+                className="w-full max-h-[64dvh] rounded-t-[24px] bg-surface shadow-lg flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
               >
-                <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3 shrink-0">
-                  <h2 className="text-[14px] font-semibold text-primary">
-                    {mobileSheetTitle}
+                <div className="pl-5 pr-3 py-3 flex items-center justify-between gap-3 shrink-0">
+                  <h2 className="dlg-h">
+                    {STEPS.find((x) => x.id === mobileSheet)?.title}
                   </h2>
                   <button
                     type="button"
                     onClick={() => setMobileSheet(null)}
-                    className="h-7 px-2.5 rounded-sm bg-neutral text-primary text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                    className="btn"
                   >
                     <X className="w-3.5 h-3.5" />
                     <span>Done</span>
                   </button>
                 </div>
 
-                {mobileSheet === 'queue' ? (
-                  <ClipQueue
-                    {...clipQueueProps}
-                    className="w-full flex-1 min-h-0 flex flex-col bg-surface"
-                  />
-                ) : (
-                  <LeftInspector
-                    {...inspectorProps}
-                    hideTabBar
-                    className="w-full flex-1 min-h-0 flex flex-col bg-surface"
-                  />
-                )}
+                <Wizard step={step} onStep={goToStep} hideSteps className="flex-1 min-h-0 flex flex-col">
+                  {stepBody}
+                </Wizard>
               </div>
             </div>
           )}
@@ -1979,6 +1958,13 @@ export default function App() {
         onCancel={handleCancelExport}
         onClose={() => setExportState(INITIAL_EXPORT_STATE)}
       />
+
+      {optionsOpen && inspectorProps && (
+        <OptionsModal onClose={() => setOptionsOpen(false)}>
+          <LeftInspector {...inspectorProps} activeTab="export" hideTabBar
+            className="flex flex-col min-h-0" />
+        </OptionsModal>
+      )}
 
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
@@ -2008,7 +1994,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-16 lg:bottom-5 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-md bg-accent-bg text-on-accent text-[12px] font-medium shadow-md pointer-events-none whitespace-nowrap"
+          className="fixed bottom-16 lg:bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-full bg-[var(--ink)] text-[color:var(--on-ink)] text-[15px] font-bold shadow-md pointer-events-none whitespace-nowrap"
         >
           {statusNotice}
         </div>

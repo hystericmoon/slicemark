@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Magnet, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Check, Download, MoreHorizontal, Redo2, Scissors, Trash2, Undo2, Volume2, VolumeX, ZoomIn } from 'lucide-react';
 import {
   AudioSettings,
   AutoTrimMode,
@@ -9,7 +9,9 @@ import {
   MediaSource,
   ThemeMode,
 } from '../types/editor';
-import { clamp, formatDurationShort, formatFileSize, formatRulerTime, formatTimecode } from '../utils/timecode';
+import { clamp, formatTimecode } from '../utils/timecode';
+import { Menu } from './Menu';
+import { clipName, plainLength, plainTime } from '../utils/plain';
 
 interface TimelineProps {
   source: MediaSource;
@@ -25,9 +27,30 @@ interface TimelineProps {
   currentTime: number;
   audio: AudioSettings;
   onSeek: (time: number) => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
   onSelectSegment: (id: string) => void;
   onSegmentDragChange: (id: string, startTime: number, endTime: number) => void;
   onSegmentDragEnd: () => void;
+  /** Source file name, cleaned and without its extension. */
+  sourceBase: string;
+  onToggleClipSelected: (id: string) => void;
+  onDeleteSegment: (id: string) => void;
+  onExportSingleClip: (segment: ClipSegment) => void;
+  isExporting: boolean;
+  isPlaying: boolean;
+  loopActiveClip: boolean;
+  onTogglePlay: () => void;
+  onToggleMute: () => void;
+  onToggleLoop: () => void;
+  onStepFrame: (deltaFrames: number) => void;
+  onJumpSeconds: (deltaSec: number) => void;
+  onSplitAtPlayhead: () => void;
+  onMarkIn: () => void;
+  onMarkOut: () => void;
+  onSnapshotFrame: () => void;
 }
 
 type DragInteraction =
@@ -54,9 +77,29 @@ export const Timeline: React.FC<TimelineProps> = ({
   currentTime,
   audio,
   onSeek,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
   onSelectSegment,
   onSegmentDragChange,
   onSegmentDragEnd,
+  sourceBase,
+  onToggleClipSelected,
+  onDeleteSegment,
+  onExportSingleClip,
+  isExporting,
+  isPlaying,
+  loopActiveClip,
+  onTogglePlay,
+  onToggleMute,
+  onToggleLoop,
+  onStepFrame,
+  onJumpSeconds,
+  onSplitAtPlayhead,
+  onMarkIn,
+  onMarkOut,
+  onSnapshotFrame,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -142,33 +185,34 @@ export const Timeline: React.FC<TimelineProps> = ({
         ? 'rgba(255,255,255,0.14)'
         : 'rgba(0,0,0,0.14)'
       : isDark
-        ? 'rgba(241,241,241,0.45)'
-        : 'rgba(27,27,27,0.42)';
+        ? '#6d74a8'
+        : '#9aa3dc';
 
     const activeBarColor = audio.muted
       ? isDark
         ? 'rgba(255,255,255,0.22)'
         : 'rgba(0,0,0,0.2)'
       : isDark
-        ? '#6d9cfe'
-        : '#0074e2';
+        ? '#8c9bff'
+        : '#2b46ff';
 
     const midY = height / 2;
     const peaks = audioPeaks.length > 0 ? audioPeaks : new Array(160).fill(0.08);
-    const barSpacing = Math.max(2.5, trackWidth / peaks.length);
-    const barW = Math.max(1.5, Math.min(3, barSpacing * 0.62));
+    const step = Math.max(1, Math.ceil((7 * peaks.length) / trackWidth));
+    const barSpacing = (trackWidth / peaks.length) * step;
+    const barW = Math.max(4, barSpacing - 3);
     const gainVisual = audio.muted ? 0.2 : clamp(audio.volume, 0.25, 1.45);
 
     const activeSeg = segments.find((s) => s.id === activeSegmentId);
 
-    for (let i = 0; i < peaks.length; i++) {
+    for (let i = 0; i < peaks.length; i += step) {
       const ratio = i / peaks.length;
       const x = ratio * trackWidth;
       const t = ratio * duration;
       const isInActive =
         activeSeg && t >= activeSeg.startTime && t <= activeSeg.endTime;
 
-      let amp = peaks[i] * gainVisual;
+      let amp = Math.max(...peaks.slice(i, i + step)) * gainVisual;
 
       // Visualize fade-in and fade-out ramps on active clip waveform
       if (isInActive && activeSeg && !audio.muted) {
@@ -182,14 +226,13 @@ export const Timeline: React.FC<TimelineProps> = ({
         }
       }
 
-      const barH = Math.max(2, Math.min(height - 8, amp * (height - 8)));
+      const barH = Math.max(4, Math.min(height - 12, amp * (height - 12)));
       ctx.fillStyle = isInActive ? activeBarColor : barColor;
-      ctx.fillRect(x, midY - barH / 2, barW, barH);
+      ctx.beginPath();
+      ctx.roundRect(x, midY - barH / 2, barW, barH, 2);
+      ctx.fill();
     }
 
-    // Centerline hairline
-    ctx.fillStyle = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
-    ctx.fillRect(0, midY, trackWidth, 1);
   }, [audioPeaks, trackWidth, theme, audio, segments, activeSegmentId, duration]);
 
   // Global pointer handlers for smooth scrubbing & trim handle dragging
@@ -273,92 +316,73 @@ export const Timeline: React.FC<TimelineProps> = ({
   return (
     <section
       aria-label="Video timeline"
-      className="h-[176px] lg:h-[228px] shrink-0 bg-surface border-t border-border flex flex-col select-none"
+      className="panel h-[232px] lg:h-[clamp(212px,29vh,300px)] shrink-0 flex flex-col select-none"
     >
-      {/* Timeline Toolbar & Quiet Unboxed File Metadata */}
-      <div className="h-9 shrink-0 px-3 sm:px-4 border-b border-border flex items-center justify-between gap-2 sm:gap-4 text-[12px]">
-        <div className="flex items-center gap-2 text-secondary min-w-0 truncate">
-          <span className="text-primary font-medium truncate max-w-[120px] sm:max-w-[200px]">
-            {source.name}
-          </span>
-          <span className="hidden sm:inline" aria-hidden="true">·</span>
-          <span className="hidden sm:inline font-mono tabular-nums whitespace-nowrap">
-            {source.width}×{source.height}
-          </span>
-          <span className="hidden md:inline" aria-hidden="true">·</span>
-          <span className="hidden md:inline font-mono tabular-nums whitespace-nowrap">
-            {formatFileSize(source.size)}
-          </span>
-          {isAnalyzing && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="text-info whitespace-nowrap">Analyzing...</span>
-            </>
-          )}
+      <div className="tbar">
+        <div className="order-1 flex items-center">
+          <button type="button" onClick={onSplitAtPlayhead} title="Cut here (S)" className="btn">
+            <Scissors className="w-4 h-4" strokeWidth={2.5} />
+            <span>Cut here</span>
+          </button>
+        </div>
+        <div className="order-5 lg:order-2 flex items-center lg:flex-1">
+          <button type="button" onClick={onUndo} disabled={!canUndo} aria-label="Undo" title="Undo" className="ibtn"><Undo2 className="w-[18px] h-[18px]" /></button>
+          <button type="button" onClick={onRedo} disabled={!canRedo} aria-label="Redo" title="Redo" className="ibtn"><Redo2 className="w-[18px] h-[18px]" /></button>
+          <span className="hint px-2 truncate min-w-0" role="status">{isAnalyzing ? 'Listening for quiet bits' : ''}</span>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => setSnapEnabled((s) => !s)}
-            title="Snap trim handles to interval grid"
-            className={`h-7 px-2 rounded-xs inline-flex items-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              snapEnabled
-                ? 'bg-neutral text-primary'
-                : 'text-secondary hover:text-primary hover:bg-overlay-hover'
-            }`}
-          >
-            <Magnet className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Snap</span>
+        <div className="order-2 lg:order-3 flex items-center gap-3 mx-auto lg:mx-0">
+          <button type="button" onClick={onTogglePlay} title="Play or pause (Space)" aria-label={isPlaying ? 'Pause' : 'Play'} className="play">
+            <svg viewBox="0 0 34 28" className="w-5 h-4" aria-hidden="true">
+              <path d={isPlaying ? 'M7 1H15V27H7ZM19 1H27V27H19Z' : 'M4 1 34 14 4 27Z'} fill="currentColor" />
+            </svg>
           </button>
+          <span className="tabular-nums whitespace-nowrap text-[15px] font-bold">
+            {plainTime(currentTime)} <span className="font-medium text-secondary">/ {plainTime(source.duration)}</span>
+          </span>
+        </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => setZoom((z) => clamp(Number((z - 0.75).toFixed(2)), 1, 8))}
-              aria-label="Zoom out timeline"
-              className="w-6 h-6 rounded-xs flex items-center justify-center text-secondary hover:text-primary hover:bg-overlay-hover cursor-pointer"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <input
-              type="range"
-              min={1}
-              max={8}
-              step={0.25}
-              value={zoom}
-              onChange={(e) => setZoom(parseFloat(e.target.value))}
-              aria-label="Timeline zoom"
-              className="w-16 sm:w-24 astryx-range"
-            />
-            <button
-              type="button"
-              onClick={() => setZoom((z) => clamp(Number((z + 0.75).toFixed(2)), 1, 8))}
-              aria-label="Zoom in timeline"
-              className="w-6 h-6 rounded-xs flex items-center justify-center text-secondary hover:text-primary hover:bg-overlay-hover cursor-pointer"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoom(1)}
-              title="Fit timeline to view"
-              aria-label="Fit timeline"
-              className="hidden sm:flex w-6 h-6 rounded-xs items-center justify-center text-secondary hover:text-primary hover:bg-overlay-hover cursor-pointer"
-            >
-              <Maximize2 className="w-3 h-3" />
-            </button>
-            <span className="font-mono tabular-nums text-[11px] text-secondary w-8 sm:w-9 text-right">
-              {zoom.toFixed(1)}x
-            </span>
-          </div>
+        <span className="order-4 basis-full h-0 lg:hidden" />
+
+        <label className="order-6 lg:order-4 ml-auto lg:ml-0 lg:flex-1 lg:justify-end flex items-center gap-2 text-secondary" title="Zoom">
+          <ZoomIn className="w-4 h-4" aria-hidden="true" />
+          <input
+            type="range"
+            min={1}
+            max={8}
+            step={0.25}
+            value={zoom}
+            onChange={(e) => setZoom(parseFloat(e.target.value))}
+            aria-label="Zoom the timeline"
+            className="w-28 astryx-range"
+          />
+        </label>
+        <div className="order-3 lg:order-5 flex items-center">
+          <button type="button" onClick={onToggleMute} title="Mute (M)" aria-label="Mute" aria-pressed={audio.muted} className="ibtn aria-pressed:!bg-[var(--ink)] aria-pressed:!text-[color:var(--on-ink)]">
+            {audio.muted ? <VolumeX className="w-[18px] h-[18px]" /> : <Volume2 className="w-[18px] h-[18px]" />}
+          </button>
+          <Menu
+            label="More player tools"
+            items={[
+              { label: 'Start this clip here', hint: 'I', onSelect: onMarkIn },
+              { label: 'End this clip here', hint: 'O', onSelect: onMarkOut },
+              { label: 'Back one frame', hint: '\u2190', onSelect: () => onStepFrame(-1) },
+              { label: 'Forward one frame', hint: '\u2192', onSelect: () => onStepFrame(1) },
+              { label: 'Back one second', hint: 'Shift \u2190', onSelect: () => onJumpSeconds(-1) },
+              { label: 'Forward one second', hint: 'Shift \u2192', onSelect: () => onJumpSeconds(1) },
+              { label: 'Repeat this clip', hint: 'L', checked: loopActiveClip, onSelect: onToggleLoop },
+              { label: 'Snap to neat times', checked: snapEnabled, onSelect: () => setSnapEnabled((v) => !v) },
+              { label: 'Show the whole video', disabled: zoom === 1, onSelect: () => setZoom(1) },
+              { label: 'Save this frame as a picture', onSelect: onSnapshotFrame },
+            ]}
+          />
         </div>
       </div>
 
       {/* Scrollable Timeline Tracks */}
       <div
         ref={scrollContainerRef}
-        className="flex-1 overflow-x-auto overflow-y-hidden studio-scroll touch-pan-x px-3 py-2 bg-body"
+        className="flex-1 overflow-x-auto overflow-y-hidden studio-scroll touch-pan-x mx-2 mb-2 px-2 pb-2 rounded-lg bg-body"
       >
         <div
           ref={trackRef}
@@ -368,7 +392,7 @@ export const Timeline: React.FC<TimelineProps> = ({
           {/* 1. Timecode Ruler */}
           <div
             onPointerDown={startScrub}
-            className="h-6 relative border-b border-border cursor-ew-resize shrink-0"
+            className="h-7 relative cursor-ew-resize shrink-0"
           >
             {rulerTicks.map((tick) => {
               const left = timeToPx(tick.time);
@@ -378,23 +402,18 @@ export const Timeline: React.FC<TimelineProps> = ({
                   style={{ left: `${left}px` }}
                   className="absolute bottom-0 flex flex-col items-start pointer-events-none"
                 >
-                  {tick.major && (
-                    <span className="text-[10px] font-mono tabular-nums text-secondary -translate-x-0.5 mb-0.5 leading-none">
-                      {formatRulerTime(tick.time)}
+                  {tick.major && tick.time < duration - 0.5 && (
+                    <span className={`text-[13px] font-bold tabular-nums text-secondary mb-1.5 leading-none ${tick.time === 0 ? 'pl-4' : '-translate-x-1/2'}`}>
+                      {plainTime(tick.time)}
                     </span>
                   )}
-                  <div
-                    className={`w-px ${
-                      tick.major ? 'h-2 bg-border-strong' : 'h-1 bg-border'
-                    }`}
-                  />
                 </div>
               );
             })}
           </div>
 
           {/* 2. Composite Media Tracks (Filmstrip + Waveform + Interactive Segments) */}
-          <div className="relative flex-1 mt-1.5 rounded-md overflow-hidden border border-border-strong bg-surface flex flex-col">
+          <div className="relative flex-1 overflow-hidden flex flex-col">
             {/* Filmstrip Frame Strip */}
             <div
               onPointerDown={startScrub}
@@ -404,19 +423,19 @@ export const Timeline: React.FC<TimelineProps> = ({
                 filmstrip.map((frame, i) => (
                   <div
                     key={`${frame.time}-${i}`}
-                    className="flex-1 h-full overflow-hidden border-r border-black/30 last:border-r-0"
+                    className="flex-1 h-full overflow-hidden"
                   >
                     <img
                       src={frame.dataUrl}
                       alt=""
                       draggable={false}
-                      className="w-full h-full object-cover opacity-90 pointer-events-none"
+                      className="w-full h-full object-cover pointer-events-none"
                     />
                   </div>
                 ))
               ) : (
-                <div className="w-full h-full flex items-center justify-center text-[11px] text-secondary">
-                  Extracting filmstrip frames...
+                <div className="w-full h-full flex items-center justify-center text-[14px] font-bold text-white">
+                  Unrolling your video
                 </div>
               )}
             </div>
@@ -424,7 +443,7 @@ export const Timeline: React.FC<TimelineProps> = ({
             {/* Audio Waveform Track */}
             <div
               onPointerDown={startScrub}
-              className="h-[52px] shrink-0 border-t border-border bg-surface relative cursor-pointer"
+              className="h-[52px] shrink-0 bg-surface relative cursor-pointer"
             >
               <canvas
                 ref={waveformCanvasRef}
@@ -445,7 +464,9 @@ export const Timeline: React.FC<TimelineProps> = ({
                 return (
                   <div
                     key={seg.id}
-                    style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
+                    data-on={isActive && !isRemoveMode}
+                    data-off={!seg.selected && !isRemoveMode}
+                    style={{ left: `${leftPx}px`, width: `${widthPx}px`, '--c': `var(--clip-${idx % 5})`, '--on-c': `var(--on-clip-${idx % 5})` } as React.CSSProperties}
                     onClick={(e) => {
                       e.stopPropagation();
                       onSelectSegment(seg.id);
@@ -463,35 +484,68 @@ export const Timeline: React.FC<TimelineProps> = ({
                         });
                       }
                     }}
-                    className={`absolute inset-y-0 pointer-events-auto transition-colors duration-100 ${
+                    className={`slice absolute inset-y-0 pointer-events-auto transition-colors duration-100 ${
                       isFixedWindow ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
                     } ${
-                      isRemoveMode
-                        ? 'bg-error/25 border-x-2 border-error'
-                        : isActive
-                          ? 'bg-info/15 border-2 border-info z-10'
-                          : seg.selected
-                            ? 'bg-info/6 border border-border-strong/80 hover:bg-info/10'
-                            : 'bg-black/45 border border-border/60'
+                      isRemoveMode ? 'bg-error/40' : isActive ? 'z-10' : ''
                     }`}
                   >
-                    {/* Segment Label Tag */}
-                    <div className="px-2 py-1 flex items-center justify-between gap-1 pointer-events-none overflow-hidden">
-                      <span
-                        className={`text-[10px] font-mono tabular-nums font-medium px-1.5 py-0.5 rounded-xs truncate ${
-                          isRemoveMode
-                            ? 'bg-error text-on-error'
-                            : isActive
-                              ? 'bg-info text-on-info'
-                              : 'bg-black/70 text-white'
-                        }`}
-                      >
-                        {isRemoveMode
-                          ? `Cut Out · ${formatDurationShort(seg.endTime - seg.startTime)}`
-                          : `${String(idx + 1).padStart(2, '0')} · ${formatDurationShort(
-                              seg.endTime - seg.startTime
-                            )}`}
-                      </span>
+                    <div className="slice-top" onPointerDown={(e) => { if (!isFixedWindow) e.stopPropagation(); }}>
+                      {isRemoveMode ? (
+                        <span className="slice-tag !bg-error !text-on-error">Cut out {plainLength(seg.endTime - seg.startTime)}</span>
+                      ) : (
+                        <>
+                          {widthPx >= 34 && (
+                            <span
+                              className="slice-tag"
+                              style={{ background: isActive ? 'var(--c)' : 'var(--tag, #0e1233)', color: isActive ? 'var(--on-c)' : 'var(--on-tag, #fff)' }}
+                            >
+                              {widthPx >= 150 && (
+                                <button
+                                  type="button"
+                                  role="checkbox"
+                                  aria-checked={seg.selected}
+                                  aria-label={`Include ${clipName(seg.label, idx, sourceBase)}`}
+                                  title={seg.selected ? 'Leave this clip out' : 'Include this clip'}
+                                  className="slice-tick"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleClipSelected(seg.id);
+                                  }}
+                                >
+                                  <span>{seg.selected && <Check className="w-3 h-3" strokeWidth={4.5} />}</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="slice-name"
+                                aria-pressed={isActive}
+                                aria-label={`${clipName(seg.label, idx, sourceBase)}, ${plainLength(seg.endTime - seg.startTime)}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSelectSegment(seg.id);
+                                }}
+                              >
+                                {widthPx >= 120 ? <b>{clipName(seg.label, idx, sourceBase)}</b> : null}
+                                {widthPx >= 60 ? <span>{plainLength(seg.endTime - seg.startTime)}</span> : <b>{idx + 1}</b>}
+                              </button>
+                            </span>
+                          )}
+                          {isActive && widthPx >= 96 && (
+                            <Menu
+                              label={`More for clip ${idx + 1}`}
+                              className="slice-more"
+                              items={[
+                                { label: seg.selected ? 'Leave this clip out' : 'Include this clip', icon: <Check className="w-4 h-4" />, onSelect: () => onToggleClipSelected(seg.id) },
+                                { label: 'Download only this', icon: <Download className="w-4 h-4" />, disabled: isExporting, onSelect: () => onExportSingleClip(seg) },
+                                segments.length > 1 && { label: 'Delete', icon: <Trash2 className="w-4 h-4" />, danger: true, onSelect: () => onDeleteSegment(seg.id) },
+                              ]}
+                            >
+                              <MoreHorizontal className="w-4 h-4" strokeWidth={3} />
+                            </Menu>
+                          )}
+                        </>
+                      )}
                     </div>
 
                     {/* Left & Right Trim Handles (disabled in fixed-window since window slides as one block) */}
@@ -512,16 +566,11 @@ export const Timeline: React.FC<TimelineProps> = ({
                               origEnd: seg.endTime,
                             });
                           }}
-                          className={`absolute left-0 inset-y-0 w-3 -ml-1 cursor-ew-resize flex items-center justify-center group z-20`}
+                          className={`absolute left-0 inset-y-0 w-6 cursor-ew-resize flex items-center justify-start pl-[2px] group z-20`}
                         >
                           <span
-                            className={`w-1.5 h-8 rounded-full transition-transform group-hover:scale-y-110 ${
-                              isRemoveMode
-                                ? 'bg-error'
-                                : isActive
-                                  ? 'bg-info'
-                                  : 'bg-white/80'
-                            }`}
+                            className="grip block w-2.5 h-8 transition-transform group-hover:scale-y-125"
+                            style={{ background: isRemoveMode ? 'var(--color-error)' : isActive ? 'var(--c)' : '#fff' }}
                           />
                         </div>
 
@@ -540,16 +589,11 @@ export const Timeline: React.FC<TimelineProps> = ({
                               origEnd: seg.endTime,
                             });
                           }}
-                          className={`absolute right-0 inset-y-0 w-3 -mr-1 cursor-ew-resize flex items-center justify-center group z-20`}
+                          className={`absolute right-0 inset-y-0 w-6 cursor-ew-resize flex items-center justify-end pr-[2px] group z-20`}
                         >
                           <span
-                            className={`w-1.5 h-8 rounded-full transition-transform group-hover:scale-y-110 ${
-                              isRemoveMode
-                                ? 'bg-error'
-                                : isActive
-                                  ? 'bg-info'
-                                  : 'bg-white/80'
-                            }`}
+                            className="grip block w-2.5 h-8 transition-transform group-hover:scale-y-125"
+                            style={{ background: isRemoveMode ? 'var(--color-error)' : isActive ? 'var(--c)' : '#fff' }}
                           />
                         </div>
                       </>
@@ -565,10 +609,12 @@ export const Timeline: React.FC<TimelineProps> = ({
             style={{ transform: `translateX(${timeToPx(currentTime)}px)` }}
             className="absolute top-0 bottom-0 left-0 w-0 z-30 pointer-events-none"
           >
-            <div className="w-2.5 h-3 -ml-[5px] bg-info rounded-b-[3px]" />
-            <div className="w-[1.5px] h-full -ml-[0.75px] bg-info" />
+            <svg viewBox="0 0 24 28" className="absolute top-0 -left-[12px] w-6 h-7" aria-hidden="true">
+              <path d="M0 0H24L13.5 28H10.5Z" fill="var(--ink)" />
+            </svg>
+            <div className="w-[3px] h-full -ml-[1.5px] bg-[var(--ink)] shadow-[0_0_0_1px_#ffffff66]" />
             {dragState?.kind === 'scrub' && (
-              <div className="absolute -top-6 -translate-x-1/2 px-1.5 py-0.5 rounded-xs bg-accent-bg text-on-accent text-[10px] font-mono tabular-nums whitespace-nowrap shadow-sm">
+              <div className="absolute -top-6 -translate-x-1/2 px-1.5 py-0.5 rounded-xs bg-[var(--ink)] text-[color:var(--on-ink)] text-[13px] font-bold tabular-nums whitespace-nowrap shadow-sm">
                 {formatTimecode(currentTime)}
               </div>
             )}

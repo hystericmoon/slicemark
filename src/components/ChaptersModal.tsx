@@ -3,6 +3,7 @@ import { Check, Copy, Download, ListVideo, X } from 'lucide-react';
 import { ClipSegment } from '../types/editor';
 import { triggerBrowserDownload } from '../utils/ffmpegEngine';
 import { formatSegmentsAsChapters, parseChaptersToSegments } from '../utils/subtitles';
+import { useDialog } from './useDialog';
 
 interface ChaptersModalProps {
   open: boolean;
@@ -12,11 +13,11 @@ interface ChaptersModalProps {
   onClose: () => void;
 }
 
-const SAMPLE_PLACEHOLDER = `00:00 Opening Hook
-00:15 Product Walkthrough
-00:30 Workflow Detail
-00:45 Export Summary
-01:00 Outro Tail`;
+const SAMPLE_PLACEHOLDER = `00:00 Intro
+00:15 First look
+00:30 The details
+00:45 Wrap up
+01:00 Goodbye`;
 
 export const ChaptersModal: React.FC<ChaptersModalProps> = ({
   open,
@@ -38,6 +39,8 @@ export const ChaptersModal: React.FC<ChaptersModalProps> = ({
     () => formatSegmentsAsChapters(segments),
     [segments]
   );
+
+  const panelRef = useDialog(open, onClose);
 
   if (!open) return null;
 
@@ -84,74 +87,71 @@ export const ChaptersModal: React.FC<ChaptersModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4"
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-lg bg-surface border border-border-strong shadow-lg p-6"
+        className="dlg w-full max-w-lg max-h-[90vh] overflow-y-auto"
       >
-        <div className="flex items-center justify-between gap-4 mb-4">
+        <div className="flex items-center justify-between gap-4 mb-5">
           <div className="flex items-center gap-2">
-            <ListVideo className="w-4 h-4 text-primary" />
-            <h2 id="chapters-modal-title" className="text-[16px] font-semibold text-primary">
-              Chapters & Timestamps
+            <ListVideo className="w-6 h-6" aria-hidden="true" />
+            <h2 id="chapters-modal-title" className="dlg-h">
+              Cut by chapters
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close chapters dialog"
-            className="w-8 h-8 rounded-md flex items-center justify-center text-secondary hover:text-primary hover:bg-overlay-hover transition-colors cursor-pointer"
+            aria-label="Close"
+            className="ibtn"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Segmented Switch */}
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-md bg-body mb-4">
+        <div className="opts grid-cols-2 mb-4">
           <button
             type="button"
             onClick={() => setTab('import')}
-            className={`h-8 rounded-sm text-[12px] font-medium transition-colors cursor-pointer ${
-              tab === 'import'
-                ? 'bg-surface text-primary shadow-sm'
-                : 'text-secondary hover:text-primary'
-            }`}
+            aria-pressed={tab === 'import'}
+            className="opt"
           >
-            Paste Timestamps to Split
+            Paste times
           </button>
           <button
             type="button"
             onClick={() => setTab('export')}
-            className={`h-8 rounded-sm text-[12px] font-medium transition-colors cursor-pointer ${
-              tab === 'export'
-                ? 'bg-surface text-primary shadow-sm'
-                : 'text-secondary hover:text-primary'
-            }`}
+            aria-pressed={tab === 'export'}
+            className="opt"
           >
-            Export Current Chapters
+            Copy your chapters
           </button>
         </div>
 
         {tab === 'import' ? (
           <div>
-            <p className="text-[12px] text-secondary mb-2">
-              Paste YouTube-style timestamp lines (e.g. <code className="font-mono text-primary">00:15 Demo</code>). Each line generates a named clip on the timeline.
+            <p className="hint mb-2">
+              Paste one time per line, like <code className="font-sans font-bold">00:15 Demo</code>. Each line becomes a named clip.
             </p>
             <textarea
               rows={6}
               value={rawInput}
               onChange={(e) => setRawInput(e.target.value)}
               placeholder={SAMPLE_PLACEHOLDER}
-              className="w-full rounded-md bg-body border border-border-strong p-3 text-[13px] font-mono text-primary placeholder:text-secondary/60 focus-visible:outline-2 focus-visible:outline-info resize-none"
+              aria-label="Your chapter times"
+              className="field !p-3 resize-none"
             />
-            <div className="mt-2.5 flex items-center justify-between text-[12px]">
+            <div className="mt-2.5 flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => setRawInput(SAMPLE_PLACEHOLDER)}
-                className="text-info hover:underline cursor-pointer"
+                className="btn"
               >
-                Insert example timestamps
+                Try an example
               </button>
-              <span className="font-mono tabular-nums text-secondary">
-                {parsedPreview.length} {parsedPreview.length === 1 ? 'clip' : 'clips'} detected
+              <span className="hint tabular-nums" aria-live="polite">
+                {parsedPreview.length} {parsedPreview.length === 1 ? 'clip' : 'clips'} found
               </span>
             </div>
 
@@ -159,7 +159,7 @@ export const ChaptersModal: React.FC<ChaptersModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="h-9 px-4 rounded-md bg-surface border border-border-strong text-[13px] font-medium text-primary hover:bg-overlay-hover cursor-pointer"
+                className="btn"
               >
                 Cancel
               </button>
@@ -167,18 +167,20 @@ export const ChaptersModal: React.FC<ChaptersModalProps> = ({
                 type="button"
                 disabled={parsedPreview.length === 0}
                 onClick={handleApply}
-                className="h-9 px-4 rounded-md bg-accent-bg text-on-accent text-[13px] font-medium hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                className="cta"
               >
-                Create {parsedPreview.length || ''} Clips
+                {parsedPreview.length === 0
+                  ? 'Make clips'
+                  : `Make ${parsedPreview.length} ${parsedPreview.length === 1 ? 'clip' : 'clips'}`}
               </button>
             </div>
           </div>
         ) : (
           <div>
-            <p className="text-[12px] text-secondary mb-2">
-              Copy your current timeline cuts as YouTube chapter markers or download a JSON cut list.
+            <p className="hint mb-2">
+              Copy your cuts as YouTube chapters, or download them as a JSON file.
             </p>
-            <pre className="w-full max-h-48 overflow-auto studio-scroll rounded-md bg-body border border-border-strong p-3 text-[12px] font-mono tabular-nums text-primary whitespace-pre-wrap">
+            <pre className="card w-full max-h-48 overflow-auto studio-scroll font-sans text-[15px] tabular-nums whitespace-pre-wrap">
               {exportedChapters}
             </pre>
 
@@ -186,19 +188,19 @@ export const ChaptersModal: React.FC<ChaptersModalProps> = ({
               <button
                 type="button"
                 onClick={handleDownloadJson}
-                className="h-9 px-3.5 rounded-md bg-surface border border-border-strong text-[13px] font-medium text-primary hover:bg-overlay-hover inline-flex items-center gap-1.5 cursor-pointer"
+                className="btn"
               >
-                <Download className="w-3.5 h-3.5" />
-                <span>Download JSON</span>
+                <Download className="w-4 h-4" aria-hidden="true" />
+                <span>Download JSON file</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleCopy}
-                className="h-9 px-4 rounded-md bg-accent-bg text-on-accent text-[13px] font-medium inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
+                className="cta"
               >
-                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied ? 'Copied' : 'Copy Chapters'}</span>
+                {copied ? <Check className="w-5 h-5" aria-hidden="true" /> : <Copy className="w-5 h-5" aria-hidden="true" />}
+                <span>{copied ? 'Copied' : 'Copy chapters'}</span>
               </button>
             </div>
           </div>
