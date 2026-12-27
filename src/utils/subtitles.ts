@@ -287,7 +287,7 @@ export async function renderOverlayPlatePng(
   const boxX = isRight ? Math.max(pad, width - pad - boxW) : pad;
   const boxY = isBottom ? Math.max(pad, height - pad - boxH) : pad;
 
-  // Draw crisp translucent dark Astryx backing plate for guaranteed readability
+  // Draw crisp translucent dark backing plate for guaranteed readability
   ctx.fillStyle = 'rgba(17, 17, 17, 0.72)';
   const r = Math.max(6, Math.round(baseFont * 0.35));
   ctx.beginPath();

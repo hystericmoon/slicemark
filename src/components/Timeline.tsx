@@ -354,7 +354,7 @@ export const Timeline: React.FC<TimelineProps> = ({
             value={zoom}
             onChange={(e) => setZoom(parseFloat(e.target.value))}
             aria-label="Zoom the timeline"
-            className="w-28 astryx-range"
+            className="w-28 range"
           />
         </label>
         <div className="order-3 lg:order-5 flex items-center">

@@ -227,7 +227,7 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Astryx Neutral theme (light & dark mode toggle)
+  // Theme (light & dark mode toggle)
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
       const saved =
@@ -241,7 +241,6 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.setAttribute('data-astryx-theme', 'neutral');
     root.setAttribute('data-theme', theme);
     root.classList.toggle('dark', theme === 'dark');
     const themeMeta = document.querySelector('meta[name="theme-color"]');

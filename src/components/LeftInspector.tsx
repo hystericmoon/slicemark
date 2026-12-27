@@ -734,7 +734,7 @@ export const LeftInspector: React.FC<LeftInspectorProps> = ({
                       onChange={(e) =>
                         onSmartSplitChange({ overlapSeconds: parseFloat(e.target.value) }, true)
                       }
-                      className="w-full astryx-range"
+                      className="w-full range"
                     />
                   </div>
                 </div>
@@ -784,7 +784,7 @@ export const LeftInspector: React.FC<LeftInspectorProps> = ({
                   onChange={(e) =>
                     onSmartSplitChange({ silenceThreshold: parseFloat(e.target.value) }, false)
                   }
-                  className="w-full astryx-range"
+                  className="w-full range"
                 />
               </div>
               </section>
@@ -1400,7 +1400,7 @@ export const LeftInspector: React.FC<LeftInspectorProps> = ({
                   value={transform.color.videoFadeIn}
                   aria-label="Video fade in"
                   onChange={(e) => onColorChange({ videoFadeIn: parseFloat(e.target.value) })}
-                  className="w-full astryx-range"
+                  className="w-full range"
                 />
               </div>
               <div>
@@ -1418,7 +1418,7 @@ export const LeftInspector: React.FC<LeftInspectorProps> = ({
                   value={transform.color.videoFadeOut}
                   aria-label="Video fade out"
                   onChange={(e) => onColorChange({ videoFadeOut: parseFloat(e.target.value) })}
-                  className="w-full astryx-range"
+                  className="w-full range"
                 />
               </div>
             </section>
@@ -1442,7 +1442,7 @@ export const LeftInspector: React.FC<LeftInspectorProps> = ({
                   value={transform.color.brightness}
                   aria-label="Brightness"
                   onChange={(e) => onColorChange({ brightness: parseFloat(e.target.value) })}
-                  className="w-full astryx-range"
+                  className="w-full range"
                 />
               </div>
               <div>
@@ -1460,7 +1460,7 @@ export const LeftInspector: React.FC<LeftInspectorProps> = ({
                   value={transform.color.contrast}
                   aria-label="Contrast"
                   onChange={(e) => onColorChange({ contrast: parseFloat(e.target.value) })}
-                  className="w-full astryx-range"
+                  className="w-full range"
                 />
               </div>
               <div>
@@ -1478,7 +1478,7 @@ export const LeftInspector: React.FC<LeftInspectorProps> = ({
                   value={transform.color.saturation}
                   aria-label="Saturation"
                   onChange={(e) => onColorChange({ saturation: parseFloat(e.target.value) })}
-                  className="w-full astryx-range"
+                  className="w-full range"
                 />
               </div>
               <div>
@@ -1496,7 +1496,7 @@ export const LeftInspector: React.FC<LeftInspectorProps> = ({
                   value={transform.color.sharpen}
                   aria-label="Sharpness"
                   onChange={(e) => onColorChange({ sharpen: parseFloat(e.target.value) })}
-                  className="w-full astryx-range"
+                  className="w-full range"
                 />
               </div>
               <div className="flex items-center justify-between gap-3">
@@ -1746,7 +1746,7 @@ export const LeftInspector: React.FC<LeftInspectorProps> = ({
                   value={overlay.opacity}
                   aria-label="How solid"
                   onChange={(e) => onOverlayChange({ opacity: parseFloat(e.target.value) })}
-                  className="w-full astryx-range"
+                  className="w-full range"
                 />
               </div>
 
@@ -1868,7 +1868,7 @@ export const LeftInspector: React.FC<LeftInspectorProps> = ({
                           bgAudio: { ...audio.bgAudio, volume: parseFloat(e.target.value) },
                         })
                       }
-                      className="w-full astryx-range"
+                      className="w-full range"
                     />
                   </div>
 
@@ -1930,7 +1930,7 @@ export const LeftInspector: React.FC<LeftInspectorProps> = ({
                   value={audio.volume}
                   aria-label="Volume"
                   onChange={(e) => onAudioChange({ volume: parseFloat(e.target.value) })}
-                  className="w-full astryx-range disabled:opacity-40"
+                  className="w-full range disabled:opacity-40"
                 />
               </div>
 
@@ -1950,7 +1950,7 @@ export const LeftInspector: React.FC<LeftInspectorProps> = ({
                   value={audio.fadeIn}
                   aria-label="Sound fade in"
                   onChange={(e) => onAudioChange({ fadeIn: parseFloat(e.target.value) })}
-                  className="w-full astryx-range disabled:opacity-40"
+                  className="w-full range disabled:opacity-40"
                 />
               </div>
 
@@ -1970,7 +1970,7 @@ export const LeftInspector: React.FC<LeftInspectorProps> = ({
                   value={audio.fadeOut}
                   aria-label="Sound fade out"
                   onChange={(e) => onAudioChange({ fadeOut: parseFloat(e.target.value) })}
-                  className="w-full astryx-range disabled:opacity-40"
+                  className="w-full range disabled:opacity-40"
                 />
               </div>
 

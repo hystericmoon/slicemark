@@ -1,16 +1,14 @@
-@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+@layer reset, theme, base, tokens, components, utilities;
 
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(base);
-@import "@astryxdesign/core/astryx.css";
-@import "@astryxdesign/theme-neutral/theme.css";
-@import "@astryxdesign/core/tailwind-theme.css";
+@import "./theme.css";
 @import "tailwindcss/utilities.css" layer(utilities);
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-@layer astryx-theme {
-  html[data-astryx-theme="neutral"] {
+@layer tokens {
+  html {
     --font-family-body: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --font-family-heading: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --font-family-code: var(--font-family-body);
@@ -44,8 +42,23 @@
     --color-neutral: var(--soft);
     --color-text-primary: var(--ink);
     --color-text-secondary: var(--dim);
+    --color-overlay: light-dark(#00000080, #000000cc);
+    --color-overlay-hover: light-dark(#0000000d, #ffffff0d);
+    --color-text-success: light-dark(#2f7d33, #90ca90);
+    --color-text-warning: light-dark(#836700, #eec448);
+    --color-text-error: light-dark(#c0262c, #ffaea7);
+    --color-error: light-dark(#c9303a, #ff705d);
+    --color-on-error: light-dark(#ffffff, #111111);
     --color-border: transparent;
     --color-border-emphasized: var(--track);
+
+    --radius-inner: 0.375rem;
+    --radius-element: 0.625rem;
+    --radius-container: 0.75rem;
+    --radius-page: 1.75rem;
+    --shadow-low: 0 2px 4px light-dark(#0000000d, #00000040), 0 4px 8px light-dark(#0000001a, #00000066), inset 0 0 0 1px light-dark(transparent, #ffffff14);
+    --shadow-med: 0 2px 4px light-dark(#0000000d, #00000059), 0 4px 12px light-dark(#0000001a, #00000080), inset 0 0 0 1px light-dark(transparent, #ffffff1f);
+    --shadow-high: 0 4px 6px light-dark(#0000001a, #00000080), 0 12px 24px light-dark(#00000026, #000000b3), inset 0 0 0 1px light-dark(transparent, #ffffff26);
   }
 
 }
@@ -68,8 +81,8 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Astryx Neutral precision range inputs */
-  input[type="range"].astryx-range {
+  /* Sliders */
+  input[type="range"].range {
     -webkit-appearance: none;
     appearance: none;
     background: transparent;
@@ -77,13 +90,13 @@
     height: 28px;
   }
 
-  input[type="range"].astryx-range::-webkit-slider-runnable-track {
+  input[type="range"].range::-webkit-slider-runnable-track {
     height: 6px;
     border-radius: 3px;
     background: var(--color-border-emphasized);
   }
 
-  input[type="range"].astryx-range::-webkit-slider-thumb {
+  input[type="range"].range::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
     width: 10px;
@@ -96,23 +109,23 @@
     transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  input[type="range"].astryx-range:hover::-webkit-slider-thumb {
+  input[type="range"].range:hover::-webkit-slider-thumb {
     transform: scale(1.12);
   }
 
-  input[type="range"].astryx-range:focus-visible {
+  input[type="range"].range:focus-visible {
     outline: 2px solid var(--color-info);
     outline-offset: 2px;
     border-radius: 4px;
   }
 
-  input[type="range"].astryx-range::-moz-range-track {
+  input[type="range"].range::-moz-range-track {
     height: 6px;
     border-radius: 3px;
     background: var(--color-border-emphasized);
   }
 
-  input[type="range"].astryx-range::-moz-range-thumb {
+  input[type="range"].range::-moz-range-thumb {
     width: 10px;
     height: 20px;
     border-radius: 4px;
