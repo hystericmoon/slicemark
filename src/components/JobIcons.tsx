@@ -1,8 +1,17 @@
 import React from 'react';
 
-export type JobIconName = 'smaller' | 'cut' | 'quiet' | 'vertical' | 'join' | 'gif' | 'sound' | 'last' | 'editor';
+export type JobIconName = 'trim' | 'smaller' | 'cut' | 'quiet' | 'vertical' | 'join' | 'gif' | 'sound' | 'last';
 
 const ART: Record<JobIconName, React.ReactNode> = {
+  trim: (
+    <>
+      <rect x="4" y="18" width="112" height="44" rx="12" fill="#b3bdfa" />
+      <rect x="22" y="8" width="76" height="64" rx="16" fill="#eef0ff" />
+      <rect x="26" y="12" width="68" height="56" rx="13" fill="#2b46ff" />
+      <path d="M35 32v16M85 32v16" stroke="#ffffff" strokeWidth="4.5" strokeLinecap="round" />
+      <path d="M54 32.5L67.5 40L54 47.5Z" fill="#ffffff" stroke="#ffffff" strokeWidth="3.3" strokeLinejoin="round" />
+    </>
+  ),
   smaller: (
     <>
       <rect x="2" y="10" width="60" height="60" rx="14" fill="#b3bdfa" />
@@ -76,19 +85,9 @@ const ART: Record<JobIconName, React.ReactNode> = {
       </g>
     </>
   ),
-  editor: (
-    <>
-      <path d="M30 18H90" fill="none" stroke="#b3bdfa" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="46" cy="18" r="8" fill="#ffffff" />
-      <path d="M30 40H90" fill="none" stroke="#b3bdfa" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="76" cy="40" r="8" fill="#ffffff" />
-      <path d="M30 62H90" fill="none" stroke="#b3bdfa" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="56" cy="62" r="8" fill="#ffffff" />
-    </>
-  ),
 };
 
-/** Pictures for the start screen tiles. `last` and `editor` are light, for the dark tile. */
+/** Pictures for the start screen tiles. `last` is light, for the dark bar. */
 export const JobIcon: React.FC<{ name: JobIconName; className?: string }> = ({ name, className }) => (
   <svg viewBox="0 0 120 80" className={className} aria-hidden="true">
     {ART[name]}
