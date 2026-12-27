@@ -23,6 +23,8 @@ interface SmallerJobProps {
   onTarget: (id: SizeTargetId) => void;
   onStart: () => void;
   onOpenEditor: () => void;
+  /** Too long to fit: trim it first. */
+  onCutShorter: () => void;
 }
 
 export const SmallerJob: React.FC<SmallerJobProps> = ({
@@ -33,6 +35,7 @@ export const SmallerJob: React.FC<SmallerJobProps> = ({
   onTarget,
   onStart,
   onOpenEditor,
+  onCutShorter,
 }) => {
   const poster = useThumbnail(source.url, 1280);
   const main = useFocusAfterJob(job);
@@ -114,7 +117,7 @@ export const SmallerJob: React.FC<SmallerJobProps> = ({
                   ref={main}
                   type="button"
                   className="start-btn start-btn-main"
-                  onClick={tooLong ? onOpenEditor : onStart}
+                  onClick={tooLong ? onCutShorter : onStart}
                 >
                   {tooLong
                     ? 'Cut it shorter'

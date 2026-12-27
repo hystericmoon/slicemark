@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, History } from 'lucide-react';
 import type { MediaSource } from '../../types/editor';
 import { triggerBrowserDownload } from '../../utils/ffmpegEngine';
-import { joinVideos, makeSmaller, planSmaller, type JobResult } from '../../utils/jobs';
+import { joinVideos, makeSmaller, planSmaller, trimVideo, type JobResult, type Range } from '../../utils/jobs';
 import {
   loadLastJob,
   type EditorPreset,
@@ -11,6 +11,7 @@ import {
 } from '../../utils/lastJob';
 import { probeMediaFile } from '../../utils/mediaAnalysis';
 import { JobIcon, type JobIconName } from '../JobIcons';
+import { LeaveModal } from '../LeaveModal';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { SlicemarkLogo } from '../SlicemarkLogo';
 import { isVideoFile, nameAndLength, NOT_A_VIDEO, useIsPhone, useJob, useThumbnail } from './helpers';
@@ -18,6 +19,7 @@ import { JobDone, type MoreJob } from './JobDone';
 import { JoinJob, type Clip } from './JoinJob';
 import { ErrorBox } from './parts';
 import { SmallerJob, targetById } from './SmallerJob';
+import { TrimJob } from './TrimJob';
 
 export interface StartScreenProps {
   /** Loads the video in the editor. Resolves to a message for the person if it can't be opened, else null. */
@@ -27,18 +29,27 @@ export interface StartScreenProps {
   onOpenHistory: () => void;
 }
 
+/** A video being trimmed, with what has been taken out so far. */
+interface Trim {
+  source: MediaSource;
+  cuts: Range[];
+  past: Range[][];
+}
+
 type View =
   | { name: 'home' }
+  | ({ name: 'trim' } & Trim)
   | { name: 'smaller'; source: MediaSource; targetId: SizeTargetId }
   | { name: 'join'; clips: Clip[]; match: boolean }
-  | { name: 'done'; result: JobResult; remember: LastJob };
+  | { name: 'done'; result: JobResult; remember?: LastJob; trim?: Trim };
 
-type Tile = 'smaller' | 'cut' | 'quiet' | 'vertical' | 'join' | 'gif' | 'sound' | 'last';
+type Tile = 'trim' | 'smaller' | 'cut' | 'quiet' | 'vertical' | 'join' | 'gif' | 'sound' | 'last';
 
 /** What to do with the videos once the picker closes. */
 type Intent = Tile | 'editor' | 'add';
 
 const TILES: { tile: Exclude<Tile, 'last'>; title: string; phoneTitle?: string; line: string }[] = [
+  { tile: 'trim', title: 'Trim it', line: 'Take out the bits you don’t want' },
   { tile: 'smaller', title: 'Make it smaller', line: 'To fit WhatsApp or email' },
   { tile: 'cut', title: 'Cut it into clips', line: 'Every 30 seconds, or your way' },
   { tile: 'quiet', title: 'Remove the quiet parts', phoneTitle: 'Remove quiet parts', line: 'Long pauses, gone' },
@@ -53,9 +64,11 @@ const messageOf = (err: unknown) =>
 
 const urlsOf = (view: View, held: MediaSource | null): string[] => [
   ...(held ? [held.url] : []),
-  ...(view.name === 'smaller' ? [view.source.url] : []),
+  ...(view.name === 'smaller' || view.name === 'trim' ? [view.source.url] : []),
   ...(view.name === 'join' ? view.clips.map((c) => c.source.url) : []),
   ...(view.name === 'done' ? [view.result.url] : []),
+  // Kept for “Change the cuts”.
+  ...(view.name === 'done' && view.trim ? [view.trim.source.url] : []),
 ];
 
 let clipId = 0;
@@ -74,6 +87,13 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [spoken, setSpoken] = useState('');
+  /** Where to go once the person agrees to lose their cuts. */
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  // The trim screen keeps its own state, so dragging doesn't re-render all of this.
+  const trim = useRef<{ cuts: Range[]; past: Range[][] }>({ cuts: [], past: [] });
+  const onTrimChange = useCallback((cuts: Range[], past: Range[][]) => {
+    trim.current = { cuts, past };
+  }, []);
   const job = useJob();
   const phone = useIsPhone();
   const heldThumb = useThumbnail(held?.url, 240);
@@ -151,11 +171,30 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     return sources;
   };
 
-  const finish = (result: JobResult, remember: LastJob) => {
+  const finish = (result: JobResult, extra: { remember?: LastJob; trim?: Trim }) => {
     triggerBrowserDownload(result.url, result.filename);
     setHeld(null);
     setNotice(null);
-    setView({ name: 'done', result, remember });
+    setView({ name: 'done', result, ...extra });
+  };
+
+  const openTrim = ({ source, cuts, past }: Trim) => {
+    job.reset();
+    trim.current = { cuts, past };
+    setView({ name: 'trim', source, cuts, past });
+  };
+
+  const startTrim = (source: MediaSource, keep: Range[]) => {
+    job.start(
+      (options) => trimVideo(source, keep, options),
+      (result) => finish(result, { trim: { source, ...trim.current } })
+    );
+  };
+
+  /** Runs `go`, asking first if it would throw away cuts. */
+  const leave = (go: () => void) => {
+    if (view.name === 'trim' && trim.current.cuts.length) setLeaving(() => go);
+    else go();
   };
 
   const startSmaller = (source: MediaSource, targetId: SizeTargetId) => {
@@ -163,7 +202,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     job.start(
       (options) => makeSmaller(source, target.mb, options),
       (result) =>
-        finish(result, { v: 1, kind: 'smaller', label: `Small enough for ${target.label}`, targetId })
+        finish(result, { remember: { v: 1, kind: 'smaller', label: `Small enough for ${target.label}`, targetId } })
     );
   };
 
@@ -172,10 +211,12 @@ export const StartScreen: React.FC<StartScreenProps> = ({
       (options) => joinVideos(clips.map((c) => c.source), { ...options, match }),
       (result) =>
         finish(result, {
-          v: 1,
-          kind: 'join',
-          label: match ? 'Joined, same size and loudness' : 'Joined, as they are',
-          match,
+          remember: {
+            v: 1,
+            kind: 'join',
+            label: match ? 'Joined, same size and loudness' : 'Joined, as they are',
+            match,
+          },
         })
     );
   };
@@ -190,13 +231,15 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         return openEditor(file, what);
       }
 
-      const sources = ready ? [ready] : await probeAll(what === 'smaller' ? [file] : files);
+      const sources = ready ? [ready] : await probeAll(what === 'smaller' || what === 'trim' ? [file] : files);
       if (!sources.length || !alive.current) return;
 
       if (what === 'add') {
         const added = toClips(sources);
         setView((v) => (v.name === 'join' ? { ...v, clips: [...v.clips, ...added] } : v));
         job.reset();
+      } else if (what === 'trim') {
+        openTrim({ source: sources[0], cuts: [], past: [] });
       } else if (what === 'join' || (what === 'last' && last?.kind === 'join')) {
         job.reset();
         setView({ name: 'join', clips: toClips(sources), match: last?.kind === 'join' ? last.match : true });
@@ -306,10 +349,19 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     setView({ name: 'home' });
   };
 
-  const more = (preset: MoreJob, result: JobResult) =>
+  const more = (what: MoreJob, result: JobResult) =>
     void whileBusy(async () => {
       const blob = await fetch(result.url).then((r) => r.blob());
-      await openEditor(new File([blob], result.filename, { type: blob.type || 'video/mp4' }), preset);
+      const file = new File([blob], result.filename, { type: blob.type || 'video/mp4' });
+      if (what !== 'smaller' && what !== 'trim') return openEditor(file, what);
+      // These stay here, with the result as a new video of its own.
+      const [source] = await probeAll([file]);
+      if (!source) return;
+      if (what === 'trim') openTrim({ source, cuts: [], past: [] });
+      else {
+        job.reset();
+        setView({ name: 'smaller', source, targetId: 'whatsapp' });
+      }
     });
 
   const home = view.name === 'home';
@@ -331,16 +383,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   );
   const title = dragging ? 'Let go!' : 'What do you need?';
 
-  const tile = (
-    what: Tile,
-    icon: JobIconName,
-    name: string,
-    line: string,
-    dark = false
-  ) => (
-    <button key={what} type="button" className="start-tile" data-dark={dark} onClick={() => choose(what)}>
+  const tile = (what: Exclude<Tile, 'last'> & JobIconName, name: string, line: string) => (
+    <button key={what} type="button" className="start-tile" onClick={() => choose(what)}>
       <span className="start-art">
-        <JobIcon name={icon} />
+        <JobIcon name={what} />
       </span>
       <span className="start-tile-text">
         <b>{name}</b>
@@ -350,6 +396,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   );
 
   return (
+    <>
     <div ref={root} className="start" data-view={view.name} data-held={Boolean(home && held)} aria-busy={busy}>
       <input
         ref={input}
@@ -368,7 +415,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               className="start-logo"
               aria-label="Slicemark home"
               disabled={job.running}
-              onClick={onGoHome}
+              onClick={() => leave(onGoHome)}
             >
               <SlicemarkLogo />
             </button>
@@ -376,7 +423,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               {home ? (
                 !phone && extras
               ) : (
-                <button type="button" className="start-pill" disabled={job.running} onClick={goBack}>
+                <button type="button" className="start-pill" disabled={job.running} onClick={() => leave(goBack)}>
                   <ArrowLeft aria-hidden="true" />
                   {view.name === 'done' ? 'Start over' : phone ? 'Back' : 'Something else'}
                 </button>
@@ -418,13 +465,17 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               </div>
             </div>
             {notice && <ErrorBox message={notice} />}
+            {lastJob && (
+              <button type="button" className="start-last" onClick={() => choose('last')}>
+                <JobIcon name="last" />
+                <b>Same as last time</b>
+                <span>{lastJob.label}</span>
+              </button>
+            )}
             <nav className="start-tiles" aria-label="What do you need?">
               {TILES.map((t) =>
-                tile(t.tile, t.tile, (phone && t.phoneTitle) || t.title, t.line)
+                tile(t.tile, (phone && t.phoneTitle) || t.title, t.line)
               )}
-              {lastJob
-                ? tile('last', 'last', 'Same as last time', lastJob.label, true)
-                : tile('last', 'editor', 'Do it yourself', 'Open the full editor', true)}
             </nav>
             {phone && <div className="start-under">{extras}</div>}
           </>
@@ -444,6 +495,21 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             }}
             onStart={() => startSmaller(view.source, view.targetId)}
             onOpenEditor={() => void whileBusy(() => openEditor(view.source.file))}
+            onCutShorter={() => openTrim({ source: view.source, cuts: [], past: [] })}
+          />
+        )}
+
+        {view.name === 'trim' && (
+          <TrimJob
+            key={view.source.url}
+            source={view.source}
+            initialCuts={view.cuts}
+            initialPast={view.past}
+            job={job}
+            headingRef={heading}
+            onChange={onTrimChange}
+            onSave={(keep) => startTrim(view.source, keep)}
+            onOpenEditor={() => leave(() => void whileBusy(() => openEditor(view.source.file)))}
           />
         )}
 
@@ -473,7 +539,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             result={view.result}
             remember={view.remember}
             headingRef={heading}
-            onMore={(preset) => more(preset, view.result)}
+            trimmed={Boolean(view.trim)}
+            onChangeCuts={() => view.trim && openTrim(view.trim)}
+            onMore={(what) => more(what, view.result)}
           />
         )}
       </div>
@@ -487,5 +555,15 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         </p>
       )}
     </div>
+    {leaving && (
+      <LeaveModal
+        onStay={() => setLeaving(null)}
+        onLeave={() => {
+          setLeaving(null);
+          leaving();
+        }}
+      />
+    )}
+    </>
   );
 };

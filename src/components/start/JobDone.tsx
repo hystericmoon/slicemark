@@ -8,7 +8,7 @@ import { RememberJob } from '../RememberJob';
 import { formatSize, useThumbnail } from './helpers';
 import { Player } from './parts';
 
-export type MoreJob = 'vertical' | 'gif' | 'sound';
+export type MoreJob = 'trim' | 'smaller' | 'vertical' | 'gif' | 'sound';
 
 const MORE: { preset: MoreJob; label: string }[] = [
   { preset: 'vertical', label: 'Vertical' },
@@ -18,12 +18,25 @@ const MORE: { preset: MoreJob; label: string }[] = [
 
 interface JobDoneProps {
   result: JobResult;
-  remember: LastJob;
+  /** Missing after a trim: the same cuts never fit another video. */
+  remember?: LastJob;
   headingRef: React.Ref<HTMLHeadingElement>;
-  onMore: (preset: MoreJob) => void;
+  trimmed: boolean;
+  onChangeCuts: () => void;
+  onMore: (what: MoreJob) => void;
 }
 
-export const JobDone: React.FC<JobDoneProps> = ({ result, remember, headingRef, onMore }) => {
+export const JobDone: React.FC<JobDoneProps> = ({
+  result,
+  remember,
+  headingRef,
+  trimmed,
+  onChangeCuts,
+  onMore,
+}) => {
+  const next: (typeof MORE)[number] = trimmed
+    ? { preset: 'smaller', label: 'Make it smaller' }
+    : { preset: 'trim', label: 'Trim it' };
   const poster = useThumbnail(result.url, 1280);
   // Made ahead of time: sharing has to happen straight from the tap.
   const [shareFile, setShareFile] = useState<File | null>(null);
@@ -79,14 +92,21 @@ export const JobDone: React.FC<JobDoneProps> = ({ result, remember, headingRef, 
           </button>
         </div>
 
-        <div className="start-remember">
-          <RememberJob job={remember} />
-        </div>
+        {trimmed && (
+          <button type="button" className="start-btn start-btn-soft" onClick={onChangeCuts}>
+            Change the cuts
+          </button>
+        )}
+        {remember && (
+          <div className="start-remember">
+            <RememberJob job={remember} />
+          </div>
+        )}
 
         <div className="start-more">
           <h2>Do more with this video</h2>
           <div>
-            {MORE.map(({ preset, label }) => (
+            {[next, ...MORE].map(({ preset, label }) => (
               <button key={preset} type="button" onClick={() => onMore(preset)}>
                 <JobIcon name={preset} />
                 {label}

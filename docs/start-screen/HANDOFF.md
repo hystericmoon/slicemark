@@ -77,10 +77,11 @@ Header: logo on the left, “Open the full editor” on the right.
 Title: **What do you need?**
 Line under it: **Pick one and add your video. It never leaves your device.**
 
-Eight tiles, in this order:
+Eight tiles, in this order. They never change places.
 
 | Icon | Title | Line | What happens after a video is picked |
 | --- | --- | --- | --- |
+| `trim` | Trim it | Take out the bits you don’t want | Trim screen, see `TRIM.md` |
 | `smaller` | Make it smaller | To fit WhatsApp or email | Make it smaller screen |
 | `cut` | Cut it into clips | Every 30 seconds, or your way | Editor, Cut step, clips of 30 seconds |
 | `quiet` | Remove the quiet parts | Long pauses, gone | Editor, Cut step, quiet parts removed |
@@ -88,9 +89,8 @@ Eight tiles, in this order:
 | `join` | Join videos | Many clips, one video | Join videos screen (picker allows several files) |
 | `gif` | Make a GIF | A few seconds, on repeat | Editor, Save step, GIF, one clip with the first 5 seconds |
 | `sound` | Keep just the sound | Saves an MP3 | Editor, Save step, MP3, one clip with the whole video |
-| `last` | Same as last time | What it was, e.g. “Vertical, 30-second clips” | Repeats the last job, see below |
 
-The eighth tile is dark (`#0e1233`, picture area `#1f2550`). **With nothing remembered yet** it becomes icon `editor`, title “Do it yourself”, line “Open the full editor”.
+**Same as last time** is a dark bar (`#0e1233`) above the tiles, with what it was, e.g. “Vertical, 30-second clips”. It is shown only when something is remembered, and repeats it (see below). With nothing remembered there is no bar.
 
 Two ways in, both must work:
 
@@ -127,7 +127,7 @@ Left: the video, playable, with a “name · length” label. Right:
 | `sharp` | Still looks sharp | Make it smaller |
 | `softer` | A little softer than before | Make it smaller |
 | `blurry` | It will look blurry. A shorter clip would look better. | Make it smaller |
-| `too-long` | Too long to fit. Cut it shorter first. | Cut it shorter (opens the editor on the Cut step) |
+| `too-long` | Too long to fit. Cut it shorter first. | Cut it shorter (opens Trim it with the same video) |
 | `already-fits` | It already fits | Save it anyway |
 
 - Link: **Change more in the editor**. Opens this video in the editor.
@@ -156,8 +156,9 @@ Download the file once by itself, then show:
 - Tick, **Done**, “It's in your downloads”, and the new size.
 - **Share it**: `navigator.share({ files: [file] })`. Show it only when `navigator.canShare?.({ files: [file] })` is true. Otherwise **Save again** becomes the main button and takes the full width. Closing the share sheet is not an error.
 - **Save again**.
-- Checkbox **Remember this for next time**, “It'll be one tap on the first screen”. Ticked at first.
-- **Do more with this video**: Vertical, GIF, Just the sound. These open the *result* in the editor with that job.
+- Checkbox **Remember this for next time**, “It'll be one tap on the first screen”. Ticked at first. Not after a trim.
+- After a trim: **Change the cuts**, back to the same video with its cuts.
+- **Do more with this video**: Make it smaller (after a trim) or Trim it (after anything else), then Vertical, GIF, Just the sound. All use the *result*; the first opens its own screen, the rest the editor.
 - Header button: **Start over**.
 
 Move focus to the “Done” title when the screen appears.
@@ -227,7 +228,7 @@ Add the same checkbox to `ExportModal` when an export is done.
 - [ ] Make it smaller gives a file under the chosen size.
 - [ ] Join works with a tall and a wide video, and with one that has no sound.
 - [ ] Cancel works in the middle of a job, and a new job can start right after.
-- [ ] “Same as last time” survives a page reload, and the first visit shows “Do it yourself”.
+- [ ] “Same as last time” survives a page reload, and the first visit shows no bar.
 - [ ] “Change more in the editor” keeps the video.
 - [ ] The back button in the editor returns to the start screen, and asks first if there are unsaved changes.
 - [ ] `npx tsc --noEmit` and `npm run build` pass.
