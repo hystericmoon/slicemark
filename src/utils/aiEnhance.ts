@@ -834,7 +834,7 @@ async function callOpenRouterModel(params: {
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey.trim()}`,
-      'HTTP-Referer': typeof window !== 'undefined' ? window.location.origin : 'https://slicemark.vercel.app',
+      'HTTP-Referer': typeof window !== 'undefined' ? window.location.origin : 'https://slicemark.hahostudio.id',
       'X-Title': 'Slicemark',
     },
     body: JSON.stringify({
