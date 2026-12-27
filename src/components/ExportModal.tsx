@@ -2,16 +2,21 @@ import React from 'react';
 import { AlertCircle, CheckCircle2, Download, Loader2, X } from 'lucide-react';
 import { ExportProgressState } from '../types/editor';
 import { triggerBrowserDownload } from '../utils/ffmpegEngine';
+import type { EditorLastJob } from '../utils/lastJob';
+import { RememberJob } from './RememberJob';
 import { useDialog } from './useDialog';
 
 interface ExportModalProps {
   state: ExportProgressState;
+  /** What was just saved, so it can be repeated next time. */
+  job: EditorLastJob | null;
   onCancel: () => void;
   onClose: () => void;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
   state,
+  job,
   onCancel,
   onClose,
 }) => {
@@ -119,6 +124,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   Your download started on its own. Didn’t get it? Download it again.
                 </p>
               </div>
+            </div>
+          )}
+
+          {state.status === 'done' && job && (
+            <div className="mt-4">
+              <RememberJob job={job} />
             </div>
           )}
 

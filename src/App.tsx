@@ -11,11 +11,12 @@ import { ExportModal } from './components/ExportModal';
 import { HistoryModal } from './components/HistoryModal';
 import { LandingShowcase } from './components/LandingShowcase';
 import { LeftInspector } from './components/LeftInspector';
-import { MediaIntake } from './components/MediaIntake';
+import { LeaveModal } from './components/LeaveModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { Wizard, STEPS, type Step } from './components/Wizard';
 import { OptionsModal } from './components/OptionsModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
+import { StartScreen } from './components/start/StartScreen';
 import { Timeline } from './components/Timeline';
 import { TopBar } from './components/TopBar';
 import { VideoPreview } from './components/VideoPreview';
@@ -75,6 +76,7 @@ import {
   loadLocalHistory,
   removeLocalHistoryEntry,
 } from './utils/localHistory';
+import { editorJobLabel, type EditorLastJob, type EditorPreset } from './utils/lastJob';
 import { parseSubtitleFile } from './utils/subtitles';
 import { clamp, formatRulerTime, sanitizeFilename } from './utils/timecode';
 
@@ -169,6 +171,12 @@ const INITIAL_EXPORT_STATE: ExportProgressState = {
   usedReencode: false,
 };
 
+const boundsOf = (segments: ClipSegment[]) =>
+  segments.map((s) => `${s.startTime.toFixed(2)}-${s.endTime.toFixed(2)}`).join(',');
+
+const needsQuiet = (preset: EditorPreset) =>
+  preset === 'quiet' || (typeof preset === 'object' && preset.cut === 'quiet');
+
 export default function App() {
   const [activeView, setActiveView] = useState<'pages' | 'studio'>(() => {
     try {
@@ -259,7 +267,6 @@ export default function App() {
   const [filmstrip, setFilmstrip] = useState<FilmstripFrame[]>([]);
   const [audioPeaks, setAudioPeaks] = useState<number[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [intakeError, setIntakeError] = useState<string | null>(null);
   const [isDetectingScenes, setIsDetectingScenes] = useState(false);
   const [sceneDetectPercent, setSceneDetectPercent] = useState(0);
 
@@ -268,6 +275,18 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const analysisAbortRef = useRef<AbortController | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
+  // Newest load wins; videoGenRef moves only when the video in the editor really changes.
+  const loadSeqRef = useRef(0);
+  const videoGenRef = useRef(0);
+  const appliedPresetRef = useRef<object | null>(null);
+  const quietBoundsRef = useRef<string | null>(null);
+
+  // A job picked on the start screen, waiting to be set up for its video.
+  const [pendingPreset, setPendingPreset] = useState<{ url: string; preset: EditorPreset } | null>(null);
+  // Signature of the work as last loaded or saved; null until it has been taken.
+  const [baseline, setBaseline] = useState<string | null>(null);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [savedJob, setSavedJob] = useState<EditorLastJob | null>(null);
 
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -442,6 +461,27 @@ export default function App() {
     return reencodeInfo.required || isWebm;
   }, [source, reencodeInfo.required]);
 
+  // Everything that changes what gets saved, without ids or object URLs.
+  const signature = useMemo(
+    () =>
+      JSON.stringify({
+        mode,
+        manualCutMode: mode === 'manual' ? manualCutMode : 'keep-segments',
+        segments: segments.map((s) => [s.startTime, s.endTime, s.selected, s.label]),
+        transform,
+        overlay,
+        subtitles,
+        audio: {
+          ...audio,
+          bgAudio: { name: audio.bgAudio.name, volume: audio.bgAudio.volume, loop: audio.bgAudio.loop },
+        },
+        playback,
+        exportSettings,
+      }),
+    [mode, manualCutMode, segments, transform, overlay, subtitles, audio, playback, exportSettings]
+  );
+  const isDirty = baseline !== null && signature !== baseline;
+
   const commitSnapshot = useCallback(
     (next: EditorSnapshot) => {
       setMode(next.mode);
@@ -484,82 +524,105 @@ export default function App() {
     applySnapshot(history[nextIdx]);
   }, [history, historyIndex, applySnapshot]);
 
-  // Load any video file into the studio
-  const loadVideoFile = useCallback(async (file: File) => {
-    setIntakeError(null);
+  // Load any video file into the studio. Resolves as soon as it is in the editor,
+  // with a message for the person if it can't be opened.
+  const loadVideoFile = useCallback(async (file: File, preset?: EditorPreset): Promise<string | null> => {
+    const seq = ++loadSeqRef.current;
     if (!file.type.startsWith('video/') && !/\.(mp4|webm|mov|mkv|m4v)$/i.test(file.name)) {
-      setIntakeError('Please choose a valid video file (MP4, WebM, or MOV).');
-      return;
+      return 'Please choose a valid video file (MP4, WebM, or MOV).';
     }
 
+    let probed: MediaSource;
     try {
-      const probed = await probeMediaFile(file);
+      probed = await probeMediaFile(file);
+    } catch (err) {
+      if (seq !== loadSeqRef.current) return null;
+      return err instanceof Error ? err.message : 'Unable to open video file.';
+    }
+    if (seq !== loadSeqRef.current) {
+      URL.revokeObjectURL(probed.url);
+      return null;
+    }
 
-      analysisAbortRef.current?.abort();
-      setSource((prev) => {
-        if (prev?.url) URL.revokeObjectURL(prev.url);
-        return probed;
-      });
+    videoGenRef.current += 1;
+    analysisAbortRef.current?.abort();
+    setSource((prev) => {
+      if (prev?.url) URL.revokeObjectURL(prev.url);
+      return probed;
+    });
 
-      setCurrentTime(0);
-      setIsPlaying(false);
-      setTransform(INITIAL_TRANSFORM);
-      setOverlay(INITIAL_OVERLAY);
-      setSubtitles(INITIAL_SUBTITLES);
-      setAudio((prev) => {
-        if (prev.bgAudio.url) URL.revokeObjectURL(prev.bgAudio.url);
-        return INITIAL_AUDIO;
-      });
-      setPlayback(INITIAL_PLAYBACK);
-      setExportSettings(INITIAL_EXPORT_SETTINGS);
-      setSmartSplit(INITIAL_SMART_SPLIT);
-      setEnhancePlan(null);
-      setEnhanceError(null);
-      setEnhanceStep('');
+    setCurrentTime(0);
+    setIsPlaying(false);
+    setTransform(INITIAL_TRANSFORM);
+    setOverlay(INITIAL_OVERLAY);
+    setSubtitles(INITIAL_SUBTITLES);
+    setAudio((prev) => {
+      if (prev.bgAudio.url) URL.revokeObjectURL(prev.bgAudio.url);
+      return INITIAL_AUDIO;
+    });
+    setPlayback(INITIAL_PLAYBACK);
+    setExportSettings(INITIAL_EXPORT_SETTINGS);
+    setSmartSplit(INITIAL_SMART_SPLIT);
+    setEnhancePlan(null);
+    setEnhanceError(null);
+    setEnhanceStep('');
 
-      const initialSegments = generateBatchSplitSegments(
-        probed.duration,
-        15,
-        'keep',
-        probed.name
-      );
-      const initialSnap: EditorSnapshot = {
-        mode: 'batch-split',
-        intervalSeconds: 15,
-        remainderPolicy: 'keep',
-        manualCutMode: 'keep-segments',
-        segments: initialSegments,
-        activeSegmentId: initialSegments[0]?.id ?? null,
-      };
+    const initialSegments = generateBatchSplitSegments(
+      probed.duration,
+      15,
+      'keep',
+      probed.name
+    );
+    const initialSnap: EditorSnapshot = {
+      mode: 'batch-split',
+      intervalSeconds: 15,
+      remainderPolicy: 'keep',
+      manualCutMode: 'keep-segments',
+      segments: initialSegments,
+      activeSegmentId: initialSegments[0]?.id ?? null,
+    };
 
-      setMode(initialSnap.mode);
-      setRemainderPolicy(initialSnap.remainderPolicy);
-      setManualCutMode(initialSnap.manualCutMode);
-      setSegments(initialSnap.segments);
-      setActiveSegmentId(initialSnap.activeSegmentId);
-      setHistory([initialSnap]);
-      setHistoryIndex(0);
+    setMode(initialSnap.mode);
+    setRemainderPolicy(initialSnap.remainderPolicy);
+    setManualCutMode(initialSnap.manualCutMode);
+    setSegments(initialSnap.segments);
+    setActiveSegmentId(initialSnap.activeSegmentId);
+    setHistory([initialSnap]);
+    setHistoryIndex(0);
 
-      const controller = new AbortController();
-      analysisAbortRef.current = controller;
-      setIsAnalyzing(true);
-      setFilmstrip([]);
-      setAudioPeaks([]);
+    setInspectorTab('trim');
+    setMobileSheet(null);
+    setIsDetectingScenes(false);
+    setIsEnhancing(false);
+    setSavedJob(null);
+    quietBoundsRef.current = null;
+    setBaseline(null);
+    setPendingPreset(preset ? { url: probed.url, preset } : null);
 
-      const [frames, audioResult] = await Promise.all([
-        extractFilmstrip(probed.url, probed.duration, 26, controller.signal),
-        extractAudioPeaks(file, 360),
-      ]);
+    const controller = new AbortController();
+    analysisAbortRef.current = controller;
+    setIsAnalyzing(true);
+    setFilmstrip([]);
+    setAudioPeaks([]);
 
-      if (!controller.signal.aborted) {
+    void (async () => {
+      try {
+        const [frames, audioResult] = await Promise.all([
+          extractFilmstrip(probed.url, probed.duration, 26, controller.signal),
+          extractAudioPeaks(file, 360),
+        ]);
+        if (controller.signal.aborted) return;
         setFilmstrip(frames);
         setAudioPeaks(audioResult.peaks);
         setSource((curr) => (curr ? { ...curr, hasAudio: audioResult.hasAudio } : curr));
-        setIsAnalyzing(false);
+      } catch (err) {
+        // The video is still usable without thumbnails or a waveform.
+        console.warn('Video analysis failed', err);
+      } finally {
+        if (!controller.signal.aborted) setIsAnalyzing(false);
       }
-    } catch (err) {
-      setIntakeError(err instanceof Error ? err.message : 'Unable to open video file.');
-    }
+    })();
+    return null;
   }, []);
 
   // Seeking & Playback Controls
@@ -876,15 +939,26 @@ export default function App() {
   );
 
   // Smart Jump-Cut Silence Removal
-  const handleAutoRemoveSilence = useCallback(() => {
-    if (!source || isAnalyzing) return;
+  const detectQuietCuts = useCallback(() => {
     const activeSegs = detectActiveSpeechSegments(
       audioPeaks,
-      source.duration,
+      source?.duration ?? 0,
       smartSplit.silenceThreshold,
       smartSplit.minSilenceDuration,
-      source.name
+      source?.name
     );
+    quietBoundsRef.current = boundsOf(activeSegs);
+    showNotice(
+      activeSegs.length > 1
+        ? `Silences gone. ${activeSegs.length} ${activeSegs.length === 1 ? 'clip' : 'clips'} left.`
+        : 'No silences found. Try a higher quiet level.'
+    );
+    return activeSegs;
+  }, [source, audioPeaks, smartSplit.silenceThreshold, smartSplit.minSilenceDuration, showNotice]);
+
+  const handleAutoRemoveSilence = useCallback(() => {
+    if (!source || isAnalyzing) return;
+    const activeSegs = detectQuietCuts();
     commitSnapshot({
       mode: 'manual',
       intervalSeconds: smartSplit.intervalSeconds,
@@ -893,22 +967,94 @@ export default function App() {
       segments: activeSegs,
       activeSegmentId: activeSegs[0]?.id ?? null,
     });
-    showNotice(
-      activeSegs.length > 1
-        ? `Silences gone. ${activeSegs.length} ${activeSegs.length === 1 ? 'clip' : 'clips'} left.`
-        : 'No silences found. Try a higher quiet level.'
-    );
-  }, [source, isAnalyzing, audioPeaks, smartSplit, remainderPolicy, commitSnapshot, showNotice]);
+  }, [source, isAnalyzing, detectQuietCuts, smartSplit.intervalSeconds, remainderPolicy, commitSnapshot]);
+
+  // Set up the job picked on the start screen, once, as soon as its video is ready.
+  useEffect(() => {
+    if (!pendingPreset || !source || source.url !== pendingPreset.url) return;
+    const { preset } = pendingPreset;
+    if (needsQuiet(preset) && isAnalyzing) return;
+    if (appliedPresetRef.current === pendingPreset) return;
+    appliedPresetRef.current = pendingPreset;
+
+    const job = typeof preset === 'object' ? preset : null;
+    const format = job ? job.exportSettings.format : preset === 'gif' ? 'gif' : preset === 'sound' ? 'mp3' : null;
+    const cut = job ? job.cut : preset === 'cut' ? 'interval' : preset === 'quiet' ? 'quiet' : 'whole';
+    const intervalSeconds =
+      cut === 'interval' ? (job?.intervalSeconds ?? 30) : INITIAL_SMART_SPLIT.intervalSeconds;
+
+    let nextSegments: ClipSegment[];
+    if (cut === 'interval') {
+      nextSegments = generateBatchSplitSegments(source.duration, intervalSeconds, 'keep', source.name);
+    } else if (cut === 'quiet') {
+      nextSegments = detectQuietCuts();
+    } else {
+      const length = format === 'gif' ? Math.min(5, source.duration) : source.duration;
+      nextSegments = [
+        {
+          id: nextSegmentId(),
+          label: `${source.name.replace(/\.[^/.]+$/, '').slice(0, 26) || 'clip'}_01`,
+          startTime: 0,
+          endTime: Number(length.toFixed(2)),
+          selected: true,
+        },
+      ];
+    }
+
+    const snap: EditorSnapshot = {
+      mode: cut === 'interval' ? 'batch-split' : 'manual',
+      intervalSeconds,
+      remainderPolicy: 'keep',
+      manualCutMode: 'keep-segments',
+      segments: nextSegments,
+      activeSegmentId: nextSegments[0]?.id ?? null,
+    };
+    // Undo stops at the job's own starting point, unless the person cut something while waiting.
+    const kept = isDirty ? history.slice(0, historyIndex + 1) : [];
+    applySnapshot(snap);
+    setHistory([...kept, snap]);
+    setHistoryIndex(kept.length);
+    setSmartSplit((prev) => ({ ...prev, strategy: 'interval', intervalSeconds }));
+
+    const aspectPreset = job ? job.aspectPreset : preset === 'vertical' ? '9:16' : null;
+    if (aspectPreset) {
+      setTransform((prev) => ({
+        ...prev,
+        aspectPreset,
+        fitMode: job ? job.fitMode : prev.fitMode,
+        crop: computeCropRectForAspect(source.width, source.height, prev.rotation, aspectPreset),
+      }));
+    }
+    if (job) setExportSettings({ ...INITIAL_EXPORT_SETTINGS, ...job.exportSettings });
+    else if (format) setExportSettings((prev) => ({ ...prev, format }));
+
+    // On a phone, jobs whose next action is Save also open that sheet (it is hidden on desktop).
+    const nextStep: Step = job || format ? 'export' : preset === 'vertical' ? 'framing' : 'trim';
+    setInspectorTab(nextStep);
+    if (nextStep === 'export') setMobileSheet('export');
+
+    if (!isDirty) setBaseline(null);
+    setPendingPreset(null);
+  }, [pendingPreset, source, isAnalyzing, isDirty, history, historyIndex, applySnapshot, detectQuietCuts]);
+
+  // Take the starting point once the video (and its job) is in place.
+  useEffect(() => {
+    if (!source || baseline !== null) return;
+    if (pendingPreset && !(needsQuiet(pendingPreset.preset) && isAnalyzing)) return;
+    setBaseline(signature);
+  }, [source, baseline, pendingPreset, isAnalyzing, signature]);
 
   // Visual Scene-Change Detection
   const handleDetectScenes = useCallback(async () => {
     if (!source || isDetectingScenes) return;
     setIsDetectingScenes(true);
     setSceneDetectPercent(0);
+    const gen = videoGenRef.current;
     try {
       const cuts = await detectSceneChanges(source.url, source.duration, 0.2, (pct) => {
         setSceneDetectPercent(pct);
       });
+      if (gen !== videoGenRef.current) return;
       const sceneSegs = generateSegmentsFromCutPoints(source.duration, cuts, source.name);
       if (sceneSegs.length > 0) {
         commitSnapshot({
@@ -1323,6 +1469,7 @@ export default function App() {
     setIsEnhancing(true);
     setEnhanceError(null);
     setEnhanceStep('Sampling keyframes...');
+    const gen = videoGenRef.current;
     try {
       const plan = await requestAIVideoEnhance({
         source,
@@ -1332,6 +1479,7 @@ export default function App() {
         providerConfig: enhanceProviderConfig,
         onStep: setEnhanceStep,
       });
+      if (gen !== videoGenRef.current) return;
       setEnhancePlan(plan);
       handleApplyAIVisualAudio(plan);
       setLocalHistory(
@@ -1459,7 +1607,8 @@ export default function App() {
   // FFmpeg Export Execution
   const startExport = useCallback(
     async (targetSegments: ClipSegment[], singleClipOverride = false) => {
-      if (!source) return;
+      // Still working out the cuts: “Listening for quiet parts…” is on screen.
+      if (!source || pendingPreset) return;
       if (videoRef.current && !videoRef.current.paused) {
         videoRef.current.pause();
       }
@@ -1469,6 +1618,7 @@ export default function App() {
 
       const controller = new AbortController();
       exportAbortRef.current = controller;
+      setSavedJob(null);
 
       try {
         const effectiveExportSettings: ExportSettings = singleClipOverride
@@ -1491,6 +1641,32 @@ export default function App() {
 
         setExportState(result);
         if (result.status === 'done') {
+          setBaseline(signature);
+
+          // What “Same as last time” would repeat.
+          const bounds = boundsOf(segments);
+          const isInterval =
+            mode === 'batch-split' &&
+            smartSplit.strategy === 'interval' &&
+            bounds ===
+              boundsOf(
+                generateSmartBatchSegments({
+                  ...smartSplit,
+                  duration: source.duration,
+                  fileSizeBytes: source.size,
+                  remainderPolicy,
+                  audioPeaks,
+                  baseName: source.name,
+                })
+              );
+          const repeat = {
+            cut: isInterval ? 'interval' : bounds === quietBoundsRef.current ? 'quiet' : 'whole',
+            intervalSeconds: smartSplit.intervalSeconds,
+            aspectPreset: transform.aspectPreset,
+            fitMode: transform.fitMode,
+            exportSettings,
+          } as const;
+          setSavedJob({ v: 1, kind: 'editor', label: editorJobLabel(repeat), ...repeat });
           setLocalHistory(
             addLocalHistoryEntry({
               kind: 'export',
@@ -1541,6 +1717,12 @@ export default function App() {
       mode,
       manualCutMode,
       mustReencode,
+      pendingPreset,
+      signature,
+      segments,
+      smartSplit,
+      remainderPolicy,
+      audioPeaks,
     ]
   );
 
@@ -1550,10 +1732,53 @@ export default function App() {
     setExportState(INITIAL_EXPORT_STATE);
   }, []);
 
+  // Back to the start screen: drop the video and everything made from it.
+  const goToStart = () => {
+    const { status } = exportState;
+    if (status === 'loading-engine' || status === 'processing' || status === 'packaging') return;
+    videoRef.current?.pause();
+    loadSeqRef.current += 1;
+    videoGenRef.current += 1;
+    analysisAbortRef.current?.abort();
+    for (const url of [source?.url, audio.bgAudio.url, exportState.downloadUrl]) {
+      if (url) URL.revokeObjectURL(url);
+    }
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = null;
+    quietBoundsRef.current = null;
+    setStatusNotice(null);
+    setSource(null);
+    setFilmstrip([]);
+    setAudioPeaks([]);
+    setIsAnalyzing(false);
+    setIsDetectingScenes(false);
+    setIsEnhancing(false);
+    setEnhancePlan(null);
+    setEnhanceError(null);
+    setCurrentTime(0);
+    setIsPlaying(false);
+    setSegments([]);
+    setActiveSegmentId(null);
+    setHistory([]);
+    setHistoryIndex(-1);
+    setAudio(INITIAL_AUDIO);
+    setExportState(INITIAL_EXPORT_STATE);
+    setPendingPreset(null);
+    setBaseline(null);
+    setSavedJob(null);
+    setInspectorTab('trim');
+    setMobileSheet(null);
+    setOptionsOpen(false);
+    setShortcutsOpen(false);
+    setChaptersOpen(false);
+    setHistoryOpen(false);
+    setLeaveOpen(false);
+  };
+
   // Global Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!source) return;
+      if (!source || leaveOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -1563,6 +1788,9 @@ export default function App() {
       ) {
         return;
       }
+
+      // Someone moving by keyboard expects Space to press the focused button.
+      if (e.code === 'Space' && target?.closest('button')?.matches(':focus-visible')) return;
 
       const metaOrCtrl = e.metaKey || e.ctrlKey;
       if (metaOrCtrl && e.key.toLowerCase() === 'z') {
@@ -1605,6 +1833,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     source,
+    leaveOpen,
     handleTogglePlay,
     handleSplitAtPlayhead,
     handleMarkIn,
@@ -1778,14 +2007,27 @@ export default function App() {
         ref={fileInputRef}
         type="file"
         accept="video/*"
-        className="sr-only"
+        className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
-          if (file) loadVideoFile(file);
+          if (file) {
+            void loadVideoFile(file).then((message) => {
+              if (message) showNotice(message);
+            });
+          }
           e.target.value = '';
         }}
       />
 
+      {!source ? (
+        <StartScreen
+          onOpenEditor={loadVideoFile}
+          onGoHome={() => navigateView('pages')}
+          historyCount={localHistory.length}
+          onOpenHistory={() => setHistoryOpen(true)}
+        />
+      ) : (
+        <>
       <TopBar
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
@@ -1794,17 +2036,10 @@ export default function App() {
         historyCount={localHistory.length}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onOpenShowcase={() => navigateView('pages')}
+        onBack={() => (isDirty ? setLeaveOpen(true) : goToStart())}
         hasMedia={Boolean(source)}
       />
 
-      {!source ? (
-        <MediaIntake
-          onSelectFile={loadVideoFile}
-          error={intakeError}
-          historyCount={localHistory.length}
-          onOpenHistory={() => setHistoryOpen(true)}
-        />
-      ) : (
         <div className="flex-1 min-h-0 flex flex-col gap-1.5 px-1.5 lg:px-2.5 lg:pb-2.5 overflow-hidden">
           <div className="flex-1 min-h-0 flex gap-1.5">
             <Wizard
@@ -1950,9 +2185,13 @@ export default function App() {
             </div>
           )}
         </div>
+        </>
       )}
 
+      {leaveOpen && <LeaveModal onStay={() => setLeaveOpen(false)} onLeave={goToStart} />}
+
       <ExportModal
+        job={savedJob}
         state={exportState}
         onCancel={handleCancelExport}
         onClose={() => setExportState(INITIAL_EXPORT_STATE)}
@@ -1989,13 +2228,13 @@ export default function App() {
 
       <OfflineIndicator />
 
-      {statusNotice && (
+      {(statusNotice || (source && pendingPreset && needsQuiet(pendingPreset.preset))) && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-16 lg:bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-full bg-[var(--ink)] text-[color:var(--on-ink)] text-[15px] font-bold shadow-md pointer-events-none whitespace-nowrap"
+          className="fixed bottom-16 lg:bottom-5 left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100vw-24px)] text-center px-5 py-3 rounded-full bg-[var(--ink)] text-[color:var(--on-ink)] text-[15px] font-bold shadow-md pointer-events-none"
         >
-          {statusNotice}
+          {statusNotice ?? 'Listening for quiet parts…'}
         </div>
       )}
     </div>

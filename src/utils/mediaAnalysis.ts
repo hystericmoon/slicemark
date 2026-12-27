@@ -12,11 +12,27 @@ export function probeMediaFile(file: File): Promise<MediaSource> {
     video.playsInline = true;
 
     const cleanup = () => {
+      video.ondurationchange = null;
       video.removeAttribute('src');
       video.load();
     };
 
+    // Recorded videos often store no length. Seeking far past the end makes the browser work it out.
     video.onloadedmetadata = () => {
+      if (video.duration !== Infinity) {
+        read();
+        return;
+      }
+      const timer = window.setTimeout(read, 8000);
+      video.ondurationchange = () => {
+        if (video.duration === Infinity) return;
+        window.clearTimeout(timer);
+        read();
+      };
+      video.currentTime = Number.MAX_SAFE_INTEGER;
+    };
+
+    const read = () => {
       const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
       const width = video.videoWidth || 1280;
       const height = video.videoHeight || 720;
