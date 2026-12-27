@@ -59,9 +59,28 @@ const frameKey = (t: number) => Math.round(t * 20) / 20;
 /** Reads one frame at a time from a video of its own, so playing and dragging never wait. */
 function createFrames(url: string, height: number, onFrame: () => void) {
   const video = document.createElement('video');
+  video.defaultMuted = true;
   video.muted = true;
   video.playsInline = true;
   video.preload = 'auto';
+  video.setAttribute('muted', '');
+  video.setAttribute('playsinline', '');
+  video.setAttribute('webkit-playsinline', '');
+  video.setAttribute('aria-hidden', 'true');
+  video.tabIndex = -1;
+  // Keep it mounted in the DOM so iOS Safari actually decodes and seeks frames.
+  Object.assign(video.style, {
+    position: 'fixed',
+    top: '0',
+    left: '0',
+    width: '1px',
+    height: '1px',
+    opacity: '0.001',
+    pointerEvents: 'none',
+    zIndex: '-1',
+  });
+  document.body.appendChild(video);
+
   const cache = new Map<number, HTMLCanvasElement>();
   let queue: number[] = [];
   let reading: number | null = null;
@@ -69,6 +88,11 @@ function createFrames(url: string, height: number, onFrame: () => void) {
   let closed = false;
   let timer = 0;
 
+  const free = (c: HTMLCanvasElement) => {
+    // Zeroing releases WebKit's backing store immediately instead of waiting for GC.
+    c.width = 0;
+    c.height = 0;
+  };
   const next = () => {
     if (closed || !ready || reading !== null) return;
     let t = queue.shift();
@@ -77,33 +101,49 @@ function createFrames(url: string, height: number, onFrame: () => void) {
     reading = t;
     // A seek that never finishes must not stop the queue.
     timer = window.setTimeout(done, 4000);
-    video.currentTime = t;
+    try {
+      video.currentTime = t;
+    } catch {
+      done();
+    }
   };
   const done = () => {
     window.clearTimeout(timer);
     reading = null;
     if (!closed) timer = window.setTimeout(next, 0);
   };
-  video.onloadeddata = () => {
+  const markReady = () => {
+    if (ready) return;
     ready = true;
     next();
   };
+  // loadedmetadata & canplay backstop loadeddata, which iOS Safari can skip on unplayed videos.
+  video.onloadedmetadata = markReady;
+  video.onloadeddata = markReady;
+  video.oncanplay = markReady;
+  video.onerror = done;
   video.onseeked = () => {
     if (reading === null) return;
     const { videoWidth: w, videoHeight: h } = video;
-    if (w && h) {
+    if (w && h && video.readyState >= 2) {
       const scale = Math.min(1, height / h);
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(w * scale));
       canvas.height = Math.max(1, Math.round(h * scale));
       canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
       cache.set(reading, canvas);
-      if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value as number);
+      if (cache.size > CACHE_LIMIT) {
+        const oldestKey = cache.keys().next().value as number;
+        const oldest = cache.get(oldestKey);
+        cache.delete(oldestKey);
+        if (oldest) free(oldest);
+      }
       onFrame();
     }
     done();
   };
   video.src = url;
+  video.load();
 
   return {
     /** Replaces what is waiting, so the newest window is read first. */
@@ -126,9 +166,11 @@ function createFrames(url: string, height: number, onFrame: () => void) {
     close() {
       closed = true;
       window.clearTimeout(timer);
-      video.onloadeddata = video.onseeked = null;
+      video.onloadedmetadata = video.onloadeddata = video.oncanplay = video.onerror = video.onseeked = null;
       video.removeAttribute('src');
       video.load();
+      video.remove();
+      cache.forEach(free);
       cache.clear();
     },
   };
@@ -270,9 +312,11 @@ export const TrimStrip: React.FC<TrimStripProps> = (props) => {
         }
         // Cover the tile without stretching the picture.
         const scale = Math.max(tile.w / image.width, h / image.height);
-        const sw = tile.w / scale;
-        const sh = h / scale;
-        ctx.drawImage(image, (image.width - sw) / 2, (image.height - sh) / 2, sw, sh, tile.x, 0, tile.w + 0.5, h);
+        const sw = Math.min(image.width, tile.w / scale);
+        const sh = Math.min(image.height, h / scale);
+        const sx = Math.max(0, (image.width - sw) / 2);
+        const sy = Math.max(0, (image.height - sh) / 2);
+        ctx.drawImage(image, sx, sy, sw, sh, tile.x, 0, tile.w + 0.5, h);
       }
     };
     draw(0, w);
@@ -435,7 +479,11 @@ export const TrimStrip: React.FC<TrimStripProps> = (props) => {
       last: performance.now(),
     };
     drag.current = d;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic or cancelled pointers on Safari can throw; drag still tracks inside the hit area.
+    }
     if (!edge) return;
     e.preventDefault();
     props.onDragStart();
@@ -673,7 +721,11 @@ const TrimMap: React.FC<{
       aria-valuetext={`${timeLabel(from)} to ${timeLabel(to)}`}
       onPointerDown={(e) => {
         if (disabled || e.button !== 0) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore invalid pointer IDs from synthetic touches.
+        }
         const t = at(e);
         // Pressing outside the window brings it there first.
         grab.current = t >= from && t <= to ? t - from : span / 2;

@@ -103,7 +103,7 @@ const Trimmer: React.FC<TrimJobProps> = ({
     clock.set(t);
     const el = video.current;
     if (!el) return;
-    if (el.seeking) wanted.current = t;
+    if (el.readyState < 1 || el.seeking) wanted.current = t;
     else {
       wanted.current = null;
       el.currentTime = t;
@@ -185,7 +185,7 @@ const Trimmer: React.FC<TrimJobProps> = ({
     clearError();
   };
 
-  const step = (which: Edge, by: number): Edge | null => {
+  const step = (which: Edge, by: number, announce = false): Edge | null => {
     const moved = nudgeEdge(cuts, duration, which, by);
     if (sameCuts(moved.cuts, cuts)) return which;
     pause();
@@ -195,6 +195,8 @@ const Trimmer: React.FC<TrimJobProps> = ({
     if (!moved.edge) {
       setSpoken('Gap closed');
       takeOut.current?.focus({ preventScroll: true });
+    } else if (announce) {
+      setSpoken(`${edgeName(keptOf(moved.cuts, duration), moved.edge)} ${timeLabel(moved.t)}`);
     }
     seek(moved.t);
     setView((v) => reveal(v, moved.t, duration));
@@ -304,7 +306,7 @@ const Trimmer: React.FC<TrimJobProps> = ({
           playsInline
           aria-label={source.name}
           onClick={toggle}
-          onLoadedMetadata={() => seek(initialCuts.length ? keptOf(initialCuts, duration)[0][0] : 0)}
+          onLoadedMetadata={() => seek(wanted.current ?? (initialCuts.length ? keptOf(initialCuts, duration)[0][0] : 0))}
           onSeeked={seeked}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
@@ -390,10 +392,10 @@ const Trimmer: React.FC<TrimJobProps> = ({
                 <span>
                   {edgeName(kept, edge)} {timeLabel(edgeTime(kept, edge))}
                 </span>
-                <button type="button" aria-label="A bit earlier" onClick={() => step(edge, -0.1)}>
+                <button type="button" aria-label="A bit earlier" onClick={() => step(edge, -0.1, true)}>
                   −
                 </button>
-                <button type="button" aria-label="A bit later" onClick={() => step(edge, 0.1)}>
+                <button type="button" aria-label="A bit later" onClick={() => step(edge, 0.1, true)}>
                   +
                 </button>
               </div>

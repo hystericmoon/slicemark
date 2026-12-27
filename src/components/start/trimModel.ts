@@ -48,8 +48,9 @@ export const sameCuts = (a: Range[], b: Range[]) =>
 export const edgeTime = (kept: Range[], edge: Edge) => kept[edge.i]?.[edge.side === 'start' ? 0 : 1];
 
 export function edgeName(kept: Range[], { i, side }: Edge): string {
-  if (side === 'start') return i === 0 ? 'Starts at' : 'Gap to';
-  return i === kept.length - 1 ? 'Ends at' : 'Gap from';
+  const many = kept.length > 2;
+  if (side === 'start') return i === 0 ? 'Starts at' : many ? `Gap ${i} to` : 'Gap to';
+  return i === kept.length - 1 ? 'Ends at' : many ? `Gap ${i + 1} from` : 'Gap from';
 }
 
 /** The gap beside an edge, as a range. Zero long when there is none. */
