@@ -10,7 +10,7 @@
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=()" }
       ]
     },
     {
@@ -73,7 +73,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|\\.well-known/|sw\\.js|workbox-.*|manifest\\.webmanifest|pwa-.*|apple-touch-icon\\.png|icon\\.svg).*)",
+      "source": "/((?!api/|assets/|\\.well-known/|sw\\.js|workbox-.*|manifest\\.webmanifest|pwa-.*|apple-touch-icon\\.png|icon\\.svg|robots\\.txt|sitemap\\.xml|og-image\\.png).*)",
       "destination": "/index.html"
     }
   ]
