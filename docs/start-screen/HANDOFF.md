@@ -2,7 +2,7 @@
 
 People open Slicemark with a job in mind, not a list of tools. The studio now opens with that question. They pick a job, add a video, and get the result in one or two taps. The full editor stays exactly as it is, one tap away.
 
-**The editor redesign, the video processing and the icons are already in this repo.** What is left is the screens and the wiring described here.
+**Status: built.** Everything below is in the app. Keep this file as the description of how the start screen should look and behave.
 
 Read `docs/PROJECT-RULES.md` too: addresses, files and settings that must not change.
 

@@ -60,7 +60,8 @@ export async function getFFmpegInstance(
     return await loadPromise;
   } catch (err) {
     loadPromise = null;
-    throw err;
+    console.error('ffmpeg could not load', err);
+    throw new Error('The video tools didn’t load. Check your connection and try again.');
   }
 }
 
