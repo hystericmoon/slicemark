@@ -48,7 +48,9 @@ await joinVideos(sources, { match, onProgress, signal })
 - Cancel with an `AbortController`. A cancelled job rejects with an error named `AbortError`: go back quietly, don't show it as a failure.
 - Other errors have a `message` written for people. Show it as it is.
 - `result.url` is an object URL. Revoke it when the person starts over or leaves.
-- Only one job can run at a time.
+- Only one job can run at a time, and that includes exports from the editor: they share one engine, and cancelling one stops the other. Block leaving the screen, or cancel first.
+- Everything happens in memory. Joining long videos can run out, so if the total length is over 20 minutes, say “Long videos may not finish on this device” above the button. Don't block it.
+- If a video's length is unknown, `planSmaller` can only guess. Hide the sizes and the line under them, and keep the button.
 
 ## Build
 
