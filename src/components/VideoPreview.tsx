@@ -1,17 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Camera,
-  ChevronLeft,
-  ChevronRight,
   Eye,
-  Pause,
-  Play,
-  Redo2,
-  Repeat,
   Scissors,
-  SkipBack,
-  SkipForward,
-  Undo2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -29,6 +19,7 @@ import {
 import { getPresetAspectRatio } from '../utils/segmentGenerator';
 import { getActiveCueText } from '../utils/subtitles';
 import { clamp, formatTimecode } from '../utils/timecode';
+import { plainTime } from '../utils/plain';
 
 interface VideoPreviewProps {
   source: MediaSource;
@@ -43,20 +34,8 @@ interface VideoPreviewProps {
   subtitles: SubtitleSettings;
   onCropChange: (crop: CropRect) => void;
   audio: AudioSettings;
-  onToggleMute: () => void;
   playback: PlaybackSettings;
-  onToggleLoop: () => void;
   onTogglePlay: () => void;
-  onStepFrame: (deltaFrames: number) => void;
-  onJumpSeconds: (deltaSec: number) => void;
-  onSplitAtPlayhead: () => void;
-  onMarkIn: () => void;
-  onMarkOut: () => void;
-  onSnapshotFrame: () => void;
-  canUndo: boolean;
-  canRedo: boolean;
-  onUndo: () => void;
-  onRedo: () => void;
   onTimeUpdate: (time: number) => void;
   onPlayingChange: (playing: boolean) => void;
 }
@@ -74,20 +53,8 @@ export const VideoPreview: React.FC<VideoPreviewProps> = ({
   subtitles,
   onCropChange,
   audio,
-  onToggleMute,
   playback,
-  onToggleLoop,
   onTogglePlay,
-  onStepFrame,
-  onJumpSeconds,
-  onSplitAtPlayhead,
-  onMarkIn,
-  onMarkOut,
-  onSnapshotFrame,
-  canUndo,
-  canRedo,
-  onUndo,
-  onRedo,
   onTimeUpdate,
   onPlayingChange,
 }) => {
@@ -348,17 +315,17 @@ export const VideoPreview: React.FC<VideoPreviewProps> = ({
           : 'bottom-3 right-3';
 
   const activeCueText = useMemo(
-    () => (subtitles.cues.length > 0 ? getActiveCueText(subtitles.cues, currentTime) : null),
-    [subtitles.cues, currentTime]
+    () => (subtitles.burnIn && subtitles.cues.length > 0 ? getActiveCueText(subtitles.cues, currentTime) : null),
+    [subtitles.burnIn, subtitles.cues, currentTime]
   );
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-body">
+    <div className="flex-1 min-h-0 flex flex-col gap-1.5">
       {/* Hidden synchronized background audio element */}
       {audio.bgAudio.url && <audio ref={bgAudioRef} src={audio.bgAudio.url} preload="auto" />}
 
       {/* Studio Video Viewport */}
-      <div className="flex-1 min-h-[160px] sm:min-h-[240px] p-2.5 sm:p-4 flex items-center justify-center relative overflow-hidden select-none">
+      <div className="flex-1 min-h-[160px] sm:min-h-[220px] rounded-[20px] bg-[#0b0c18] flex items-center justify-center relative overflow-hidden select-none">
         <div
           ref={frameBoxRef}
           style={{
@@ -368,7 +335,7 @@ export const VideoPreview: React.FC<VideoPreviewProps> = ({
                 ? transform.backdropColor
                 : '#09090b',
           }}
-          className="relative max-h-full max-w-full h-full rounded-md overflow-hidden border border-border-strong shadow-md flex items-center justify-center"
+          className="relative max-h-full max-w-full h-full overflow-hidden flex items-center justify-center"
         >
           {/* Blurred Backdrop Layer for Blur Fit Mode */}
           {isBlurBackdrop && (
@@ -419,7 +386,7 @@ export const VideoPreview: React.FC<VideoPreviewProps> = ({
                 setCompareOriginal((v) => !v);
               }}
               title="Toggle Original vs Tuned preview"
-              className="absolute z-30 top-2.5 right-2.5 h-7 px-2.5 rounded-sm bg-[#111111]/80 hover:bg-[#111111]/95 border border-white/15 text-white text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="absolute z-30 top-2.5 right-2.5 h-7 px-2.5 rounded-sm bg-[#111111]/80 hover:bg-[#111111]/95 border border-white/15 text-white text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Eye className="w-3.5 h-3.5 text-white/80" />
               <span>{compareOriginal ? 'Viewing Original' : 'Compare Original'}</span>
@@ -446,12 +413,12 @@ export const VideoPreview: React.FC<VideoPreviewProps> = ({
                   </div>
                 )}
                 {overlay.watermarkText.trim() && (
-                  <div className="text-[11px] text-white/85 truncate">
+                  <div className="text-[13px] text-white/85 truncate">
                     {overlay.watermarkText.trim()}
                   </div>
                 )}
                 {overlay.showTimestamp && activeSegment && (
-                  <div className="text-[10px] font-mono tabular-nums text-white/75">
+                  <div className="text-[13px] tabular-nums text-white/75">
                     {formatTimecode(activeSegment.startTime)} – {formatTimecode(activeSegment.endTime)}
                   </div>
                 )}
@@ -516,186 +483,12 @@ export const VideoPreview: React.FC<VideoPreviewProps> = ({
                 <div className="absolute inset-y-0 left-2/3 w-px bg-white/25" />
                 <div className="absolute inset-x-0 top-1/3 h-px bg-white/25" />
                 <div className="absolute inset-x-0 top-2/3 h-px bg-white/25" />
-                <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-xs bg-black/75 text-white text-[10px] font-mono tabular-nums">
+                <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-xs bg-black/75 text-white text-[13px] tabular-nums">
                   {transform.aspectPreset} · Drag to frame
                 </span>
               </div>
             </div>
           )}
-        </div>
-      </div>
-
-      {/* Studio Transport & Precision Action Bar */}
-      <div className="h-12 shrink-0 bg-surface border-t border-border px-2.5 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 select-none">
-        {/* Left: Edit Actions */}
-        <div className="flex items-center gap-0.5 sm:gap-1">
-          <button
-            type="button"
-            onClick={onSplitAtPlayhead}
-            title="Split clip at playhead (S)"
-            className="h-8 px-2 sm:px-2.5 rounded-sm text-[12px] font-medium text-primary hover:bg-overlay-hover inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-info"
-          >
-            <Scissors className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Split</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onMarkIn}
-            title="Set active clip In point (I)"
-            className="hidden sm:inline-flex h-8 px-2 rounded-sm text-[12px] font-medium text-secondary hover:text-primary hover:bg-overlay-hover items-center transition-colors cursor-pointer whitespace-nowrap"
-          >
-            In
-          </button>
-
-          <button
-            type="button"
-            onClick={onMarkOut}
-            title="Set active clip Out point (O)"
-            className="hidden sm:inline-flex h-8 px-2 rounded-sm text-[12px] font-medium text-secondary hover:text-primary hover:bg-overlay-hover items-center transition-colors cursor-pointer whitespace-nowrap"
-          >
-            Out
-          </button>
-
-          <button
-            type="button"
-            onClick={onSnapshotFrame}
-            title="Save current frame as PNG cover image"
-            className="hidden md:inline-flex h-8 px-2 rounded-sm text-[12px] font-medium text-secondary hover:text-primary hover:bg-overlay-hover items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Camera className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Frame</span>
-          </button>
-
-          <span className="hidden sm:inline-block w-px h-4 bg-border mx-0.5" aria-hidden="true" />
-
-          <button
-            type="button"
-            onClick={onUndo}
-            disabled={!canUndo}
-            title="Undo (Ctrl/Cmd + Z)"
-            aria-label="Undo"
-            className="w-7 h-7 rounded-sm flex items-center justify-center text-secondary hover:text-primary hover:bg-overlay-hover disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onRedo}
-            disabled={!canRedo}
-            title="Redo (Ctrl/Cmd + Shift + Z)"
-            aria-label="Redo"
-            className="w-7 h-7 rounded-sm flex items-center justify-center text-secondary hover:text-primary hover:bg-overlay-hover disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            <Redo2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* Center: Playback Transport Controls */}
-        <div className="flex items-center gap-0.5 sm:gap-1">
-          <button
-            type="button"
-            onClick={() => onJumpSeconds(-1)}
-            title="Back 1 second (Shift + Left)"
-            aria-label="Jump back 1 second"
-            className="hidden sm:flex w-8 h-8 rounded-sm items-center justify-center text-secondary hover:text-primary hover:bg-overlay-hover transition-colors cursor-pointer"
-          >
-            <SkipBack className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onStepFrame(-1)}
-            title="Step back 1 frame (Left Arrow)"
-            aria-label="Previous frame"
-            className="w-8 h-8 rounded-sm flex items-center justify-center text-secondary hover:text-primary hover:bg-overlay-hover transition-colors cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onTogglePlay}
-            title="Play / Pause (Space)"
-            aria-label={isPlaying ? 'Pause' : 'Play'}
-            className="w-9 h-8 rounded-md bg-accent-bg text-on-accent flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer mx-1 focus-visible:outline-2 focus-visible:outline-info"
-          >
-            {isPlaying ? (
-              <Pause className="w-4 h-4 fill-current" />
-            ) : (
-              <Play className="w-4 h-4 fill-current ml-0.5" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onStepFrame(1)}
-            title="Step forward 1 frame (Right Arrow)"
-            aria-label="Next frame"
-            className="w-8 h-8 rounded-sm flex items-center justify-center text-secondary hover:text-primary hover:bg-overlay-hover transition-colors cursor-pointer"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onJumpSeconds(1)}
-            title="Forward 1 second (Shift + Right)"
-            aria-label="Jump forward 1 second"
-            className="hidden sm:flex w-8 h-8 rounded-sm items-center justify-center text-secondary hover:text-primary hover:bg-overlay-hover transition-colors cursor-pointer"
-          >
-            <SkipForward className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* Right: Timecode + Loop + Mute + Speed */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <div className="font-mono tabular-nums text-[11px] sm:text-[12px] text-primary whitespace-nowrap">
-            <span>{formatTimecode(currentTime)}</span>
-            <span className="hidden sm:inline text-secondary mx-1">/</span>
-            <span className="hidden sm:inline text-secondary">{formatTimecode(source.duration)}</span>
-          </div>
-
-          <span className="hidden sm:inline-block w-px h-4 bg-border mx-0.5" aria-hidden="true" />
-
-          <button
-            type="button"
-            onClick={onToggleLoop}
-            title="Loop active clip (L)"
-            aria-label="Loop active clip"
-            aria-pressed={playback.loopActiveClip}
-            className={`w-7 h-7 rounded-sm flex items-center justify-center transition-colors cursor-pointer ${
-              playback.loopActiveClip
-                ? 'bg-neutral text-info'
-                : 'text-secondary hover:text-primary hover:bg-overlay-hover'
-            }`}
-          >
-            <Repeat className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleMute}
-            title="Mute audio (M)"
-            aria-label={audio.muted ? 'Unmute audio' : 'Mute audio'}
-            className={`w-7 h-7 rounded-sm flex items-center justify-center transition-colors cursor-pointer ${
-              audio.muted
-                ? 'bg-neutral text-error'
-                : 'text-secondary hover:text-primary hover:bg-overlay-hover'
-            }`}
-          >
-            {audio.muted ? (
-              <VolumeX className="w-3.5 h-3.5" />
-            ) : (
-              <Volume2 className="w-3.5 h-3.5" />
-            )}
-          </button>
-
-          <span className="hidden md:inline text-[11px] font-mono tabular-nums text-secondary whitespace-nowrap">
-            {playback.speed}x
-            {playback.motionMode !== 'normal' ? ` · ${playback.motionMode}` : ''}
-          </span>
         </div>
       </div>
     </div>

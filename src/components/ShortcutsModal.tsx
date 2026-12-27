@@ -1,5 +1,6 @@
 import React from 'react';
 import { X } from 'lucide-react';
+import { useDialog } from './useDialog';
 
 interface ShortcutsModalProps {
   open: boolean;
@@ -7,19 +8,21 @@ interface ShortcutsModalProps {
 }
 
 const SHORTCUTS: Array<{ keys: string[]; action: string }> = [
-  { keys: ['Space'], action: 'Play or pause video preview' },
-  { keys: ['S'], action: 'Split clip at playhead position' },
-  { keys: ['I'], action: 'Set active clip Start (In) to playhead' },
-  { keys: ['O'], action: 'Set active clip End (Out) to playhead' },
-  { keys: ['←', '→'], action: 'Step backward / forward 1 frame' },
-  { keys: ['Shift', '← / →'], action: 'Jump backward / forward 1 second' },
-  { keys: ['L'], action: 'Toggle loop active clip playback' },
-  { keys: ['M'], action: 'Toggle mute audio' },
-  { keys: ['Ctrl / ⌘', 'Z'], action: 'Undo last timeline edit' },
-  { keys: ['Ctrl / ⌘', 'Shift', 'Z'], action: 'Redo timeline edit' },
+  { keys: ['Space'], action: 'Play or pause' },
+  { keys: ['S'], action: 'Cut where you are' },
+  { keys: ['I'], action: 'Start this clip here' },
+  { keys: ['O'], action: 'End this clip here' },
+  { keys: ['←', '→'], action: 'Back or forward one frame' },
+  { keys: ['Shift', '← / →'], action: 'Back or forward one second' },
+  { keys: ['L'], action: 'Repeat this clip on or off' },
+  { keys: ['M'], action: 'Sound on or off' },
+  { keys: ['Ctrl / ⌘', 'Z'], action: 'Undo' },
+  { keys: ['Ctrl / ⌘', 'Shift', 'Z'], action: 'Redo' },
 ];
 
 export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ open, onClose }) => {
+  const panelRef = useDialog(open, onClose);
+
   if (!open) return null;
 
   return (
@@ -31,35 +34,37 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ open, onClose })
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4"
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-lg bg-surface border border-border-strong shadow-lg p-6"
+        className="dlg w-full max-w-md max-h-[90vh] overflow-y-auto"
       >
-        <div className="flex items-center justify-between mb-4">
-          <h2 id="shortcuts-title" className="text-[16px] font-semibold text-primary">
-            Keyboard Shortcuts
+        <div className="flex items-center justify-between gap-4 mb-5">
+          <h2 id="shortcuts-title" className="dlg-h">
+            Keyboard shortcuts
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close shortcuts"
-            className="w-8 h-8 rounded-md flex items-center justify-center text-secondary hover:text-primary hover:bg-overlay-hover transition-colors cursor-pointer"
+            className="ibtn"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="divide-y divide-border">
+        <div className="space-y-1">
           {SHORTCUTS.map((item) => (
             <div
               key={item.action}
-              className="py-2.5 flex items-center justify-between gap-4 text-[13px]"
+              className="row min-h-9"
             >
-              <span className="text-secondary">{item.action}</span>
+              <span>{item.action}</span>
               <div className="flex items-center gap-1 shrink-0">
                 {item.keys.map((k) => (
                   <kbd
                     key={k}
-                    className="px-2 py-0.5 rounded-xs bg-body border border-border-strong text-[11px] font-mono text-primary"
+                    className="card !px-2 !py-1 font-sans text-[13px] font-bold"
                   >
                     {k}
                   </kbd>

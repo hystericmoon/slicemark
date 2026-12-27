@@ -1,3 +1,4 @@
+import { SlicemarkLogo } from './SlicemarkLogo';
 import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
@@ -250,17 +251,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({
             href="#top"
             className="inline-flex items-center gap-2.5 text-[16px] font-display font-bold tracking-tight text-primary whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-info rounded-xs"
           >
-            <span
-              aria-hidden="true"
-              className="w-7 h-7 rounded-sm bg-accent-bg text-on-accent flex items-center justify-center shrink-0"
-            >
-              <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4">
-                <rect x="2.5" y="4" width="6" height="12" rx="1.2" stroke="currentColor" strokeWidth="1.8" />
-                <rect x="11.5" y="4" width="6" height="12" rx="1.2" stroke="currentColor" strokeWidth="1.8" />
-                <line x1="10" y1="2" x2="10" y2="18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            </span>
-            <span>Slicemark</span>
+            <SlicemarkLogo className="h-6 w-auto" />
           </a>
 
           {/* Zone 2: 4 Concise Single-Line Nav Links */}
@@ -1164,11 +1155,11 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({
         </section>
 
         {/* ==================== FINAL CTA BAND ==================== */}
-        <section className="border-t border-border bg-surface/50">
+        <section className="bg-accent-bg text-on-accent">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-16 lg:py-20 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2 max-w-xl">
-              <div className="text-[13px] font-medium text-secondary">Zero uploads · Runs in your browser</div>
-              <h2 className="font-display text-[28px] sm:text-[34px] font-bold tracking-tight text-primary leading-tight">
+              <div className="text-[13px] font-medium text-on-accent">Zero uploads · Runs in your browser</div>
+              <h2 className="font-display text-[28px] sm:text-[34px] font-bold tracking-tight text-on-accent leading-tight">
                 Start cutting locally in your browser.
               </h2>
             </div>
@@ -1177,7 +1168,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({
               <button
                 type="button"
                 onClick={onLaunchStudio}
-                className="h-11 px-6 rounded-md bg-accent-bg text-on-accent text-[14px] font-medium inline-flex items-center gap-2 hover:opacity-90 transition-opacity cursor-pointer focus-visible:outline-2 focus-visible:outline-info focus-visible:outline-offset-2"
+                className="h-11 px-6 rounded-md bg-white text-[#2b46ff] text-[14px] font-medium inline-flex items-center gap-2 hover:opacity-90 transition-opacity cursor-pointer focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2"
               >
                 <span>Launch Slicemark Studio</span>
                 <ArrowRight className="w-4 h-4" />
@@ -1191,7 +1182,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({
       <footer className="border-t border-border bg-surface">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-[13px] text-secondary">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-primary">Slicemark</span>
+            <SlicemarkLogo className="h-5 w-auto text-primary" />
             <span aria-hidden="true">·</span>
             <span>Haho Studio</span>
             <span aria-hidden="true">·</span>

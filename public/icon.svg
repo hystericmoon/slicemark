@@ -1,6 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#111111" />
-  <rect x="104" y="136" width="124" height="240" rx="24" stroke="#FFFFFF" stroke-width="28" />
-  <rect x="284" y="136" width="124" height="240" rx="24" stroke="#FFFFFF" stroke-width="28" />
-  <line x1="256" y1="88" x2="256" y2="424" stroke="#6D9CFE" stroke-width="28" stroke-linecap="round" />
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><title>Slicemark</title><path fill="#2b46ff" d="M24 0H76C87.91 0 97.8 8.68 99.68 20.06L38 32L100 50V76C100 89.26 89.26 100 76 100H24C12.09 100 2.2 91.32 0.32 79.94L62 68L0 50V24C0 10.74 10.74 0 24 0Z"/><path fill="#fff" d="M38 32 99.68 20.06C99.89 21.34 100 22.66 100 24V50ZM62 68 0.32 79.94C0.11 78.66 0 77.34 0 76V50Z"/></svg>

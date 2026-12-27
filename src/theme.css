@@ -1,0 +1,57 @@
+/*
+ * Names for Slicemark's colours, corners and shadows, so classes like `bg-surface` and
+ * `text-secondary` work. The values live in index.css and switch with light and dark mode.
+ */
+@theme reference inline {
+  --font-sans: var(--font-family-body);
+  --font-mono: var(--font-family-code);
+
+  --color-primary: var(--color-text-primary);
+  --color-secondary: var(--color-text-secondary);
+  --color-surface: var(--color-background-surface);
+  --color-body: var(--color-background-body);
+  --color-neutral: var(--color-neutral);
+  --color-overlay: var(--color-overlay);
+  --color-overlay-hover: var(--color-overlay-hover);
+  --color-accent-bg: var(--color-accent);
+  --color-on-accent: var(--color-on-accent);
+  --color-border: var(--color-border);
+  --color-border-strong: var(--color-border-emphasized);
+
+  --color-info: var(--color-info);
+  --color-info-muted: var(--color-info-muted);
+  --color-on-info: var(--color-on-info);
+  --color-on-info-muted: var(--color-on-info-muted);
+  --color-error: var(--color-error);
+  --color-on-error: var(--color-on-error);
+
+  /* Text and lines need more contrast than fills. */
+  --text-color-info: var(--color-text-info);
+  --text-color-success: var(--color-text-success);
+  --text-color-warning: var(--color-text-warning);
+  --text-color-error: var(--color-text-error);
+  --border-color-info: var(--color-text-info);
+  --border-color-error: var(--color-text-error);
+  --outline-color-info: var(--color-text-info);
+  --ring-color-info: var(--color-text-info);
+
+  --radius-xs: var(--radius-inner);
+  --radius-sm: var(--radius-inner);
+  --radius-md: var(--radius-element);
+  --radius-lg: var(--radius-container);
+  --radius-xl: var(--radius-page);
+
+  --shadow-sm: var(--shadow-low);
+  --shadow-md: var(--shadow-med);
+  --shadow-lg: var(--shadow-high);
+}
+
+@layer reset {
+  html[data-theme="light"] { color-scheme: light; }
+  html[data-theme="dark"] { color-scheme: dark; }
+
+  :where(h1, h2, h3, h4, h5, h6) { line-height: 1.4; color: var(--color-text-primary); }
+  :where(h3) { line-height: 1.4118; }
+  :where(p) { font-size: 0.875rem; line-height: 1.4286; color: var(--color-text-primary); }
+  :where(small) { font-size: 0.75rem; line-height: 1.6667; color: var(--color-text-secondary); }
+}
