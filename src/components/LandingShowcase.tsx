@@ -9,8 +9,8 @@ import {
   Sun,
 } from 'lucide-react';
 import { ThemeMode } from '../types/editor';
-import urbanStill from '../assets/images/slicemark_urban_cinema_1795442353933.jpg';
-import creatorStill from '../assets/images/slicemark_studio_gentleman_1795610517206.jpg';
+import urbanStill from '../assets/images/slicemark_urban_cinema_1795442353933.webp';
+import creatorStill from '../assets/images/slicemark_studio_gentleman_1795610517206.webp';
 
 interface LandingShowcaseProps {
   theme: ThemeMode;
